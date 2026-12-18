@@ -1,11 +1,14 @@
 # SafeMind Campus
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-safemindcampus.onrender.com-3b7a68.svg)](https://safemindcampus.onrender.com)
 [![CI](https://github.com/utkarshkumar1505-creator/SafeMindCampus/actions/workflows/ci.yml/badge.svg)](https://github.com/utkarshkumar1505-creator/SafeMindCampus/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3b7a68.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/Node.js-24%2B-339933.svg)](https://nodejs.org/)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178c6.svg)](https://www.typescriptlang.org/)
 
+> **Live Demo:** [https://safemindcampus.onrender.com](https://safemindcampus.onrender.com)
+>
 > **You don’t have to carry it alone.**
 > A free, private, 24/7 mental health support platform designed for college students in India.
 

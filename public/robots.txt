@@ -6,4 +6,4 @@ Disallow: /journal
 Disallow: /mood
 Disallow: /chats
 
-Sitemap: https://safemindcampus.in/sitemap.xml
+Sitemap: https://safemindcampus.onrender.com/sitemap.xml

@@ -1,0 +1,17 @@
+# SafeMind Campus
+
+> Free, private, 24/7 mental health support for college students in India.
+
+## Overview
+SafeMind Campus is a warm, non-judgmental mental health support platform built specifically for university and college students across India. It is 100% free, confidential, and free of any gamification (no points, streaks, badges, or ratings).
+
+## Core Features
+- **24/7 Chat with Sage**: An empathetic AI peer listener (not a therapist) trained on Indian campus life—exams, burnout, homesickness, family pressure, imposter syndrome, roommate issues, and money stress. Includes a built-in crisis safety net with Indian helplines.
+- **Urgent Help & Grounding**: Permanent urgent-help access with emergency guidance, box breathing, and verified Indian crisis helplines (Tele-MANAS 14416 / 1800-891-4416, KIRAN 1800-599-0019, Vandrevala Foundation 9999 666 555, AASRA +91 98204 66726, iCALL 9152987821, Emergency 112).
+- **Therapy Matching**: Confidential intake form connecting students with licensed therapists based on concerns, specialisation, availability, and urgency.
+- **Anonymous Community Forum**: Peer-to-peer discussions where user identities are never exposed.
+- **Private Wellness Tools** (for signed-in students): Personal Profile, Private Journal with prompts, Daily Mood Tracker with trend chart, Guided Exercises (/exercises), and Curated Indian Resources (/resources).
+- **Volunteer**: Peer Listener, Crisis Support, and Wellness Workshop volunteer applications.
+
+## Disclaimer
+SafeMind Campus is a peer-support and wellness platform. It is not a replacement for professional medical or psychological care.

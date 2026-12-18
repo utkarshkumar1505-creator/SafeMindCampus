@@ -1,0 +1,19 @@
+# Dependencies & build
+node_modules/
+dist/
+
+# Environment secrets
+.env
+.env.local
+.env.*.local
+
+# SQLite database & backups
+safemind.db
+safemind.db-shm
+safemind.db-wal
+backups/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

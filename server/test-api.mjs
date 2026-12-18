@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+
+const BASE = process.env.TEST_BASE_URL || 'http://localhost:3001';
+
+function getCookieHeader(res) {
+  const raw = res.headers.getSetCookie?.() || [];
+  return raw.map((c) => c.split(';')[0]).join('; ');
+}
+
+async function run() {
+  // 1. Healthcheck & Security Headers
+  const health = await fetch(`${BASE}/api/health`);
+  assert.equal(health.status, 200);
+  assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(health.headers.get('x-frame-options'), 'DENY');
+  assert.ok(health.headers.get('content-security-policy'), 'CSP header must be present');
+
+  // 2. Unauthenticated access to private endpoints must return 401
+  for (const route of ['/api/journal', '/api/mood', '/api/conversations', '/api/account/export']) {
+    const res = await fetch(`${BASE}${route}`);
+    assert.equal(res.status, 401, `${route} must require auth`);
+  }
+
+  // 3. Register User A and User B
+  const ts = Date.now();
+  const regA = await fetch(`${BASE}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `usera_${ts}@test.ac.in`, password: 'password123', name: 'Aarav' }),
+  });
+  assert.equal(regA.status, 201);
+  const cookieA = getCookieHeader(regA);
+
+  const regB = await fetch(`${BASE}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `userb_${ts}@test.ac.in`, password: 'password123', name: 'Diya' }),
+  });
+  assert.equal(regB.status, 201);
+  const cookieB = getCookieHeader(regB);
+
+  // 4. User A creates a private journal entry & mood; User B cannot see or delete it
+  const jRes = await fetch(`${BASE}/api/journal`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+    body: JSON.stringify({ title: 'Secret note', content: 'Only Aarav should read this' }),
+  });
+  assert.equal(jRes.status, 201);
+  const jData = await jRes.json();
+
+  const bList = await fetch(`${BASE}/api/journal`, { headers: { Cookie: cookieB } });
+  const bData = await bList.json();
+  assert.equal(bData.entries.length, 0, 'User B must not see User A journal entries');
+
+  const bDel = await fetch(`${BASE}/api/journal/${jData.entry.id}`, {
+    method: 'DELETE',
+    headers: { Cookie: cookieB },
+  });
+  assert.equal(bDel.status, 404, 'User B must not delete User A journal entry');
+
+  // 5. Forum anonymity check (no author_id or email exposed)
+  const postRes = await fetch(`${BASE}/api/forum`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+    body: JSON.stringify({ title: 'Exam stress test topic', category: 'Exams', body: 'Testing anonymous forum privacy.' }),
+  });
+  assert.equal(postRes.status, 201);
+  const { post } = await postRes.json();
+
+  const forumList = await fetch(`${BASE}/api/forum`, { headers: { Cookie: cookieB } });
+  const forumJson = await forumList.json();
+  const seenByB = forumJson.posts.find((p) => p.id === post.id);
+  assert.ok(seenByB);
+  assert.equal(seenByB.isMine, false);
+  assert.equal('author_id' in seenByB, false, 'author_id must never be exposed');
+  assert.equal('email' in seenByB, false, 'email must never be exposed');
+
+  // Clean up test post as User A
+  const delPost = await fetch(`${BASE}/api/forum/${post.id}`, { method: 'DELETE', headers: { Cookie: cookieA } });
+  assert.equal(delPost.status, 200);
+
+  // 6. Export & Delete Account for both test users
+  const expA = await fetch(`${BASE}/api/account/export`, { headers: { Cookie: cookieA } });
+  assert.equal(expA.status, 200);
+  const expJson = await expA.json();
+  assert.equal(expJson.journalEntries.length, 1);
+
+  const delA = await fetch(`${BASE}/api/account`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+    body: JSON.stringify({ password: 'password123' }),
+  });
+  assert.equal(delA.status, 200);
+
+  const delB = await fetch(`${BASE}/api/account`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', Cookie: cookieB },
+    body: JSON.stringify({ password: 'password123' }),
+  });
+  assert.equal(delB.status, 200);
+
+  console.log('All production API security & isolation tests passed!');
+}
+
+run();

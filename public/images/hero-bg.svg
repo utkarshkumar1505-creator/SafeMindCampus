@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7efe2" />
+      <stop offset="45%" stop-color="#e7efe8" />
+      <stop offset="100%" stop-color="#cfe0d8" />
+    </linearGradient>
+    <radialGradient id="sun" cx="72%" cy="28%" r="45%">
+      <stop offset="0%" stop-color="#ffd9a0" stop-opacity="0.85" />
+      <stop offset="45%" stop-color="#f7c88a" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#f7c88a" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="hill1" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#a8c7b8" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#7fa896" stop-opacity="0.7" />
+    </linearGradient>
+    <linearGradient id="hill2" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#6e9b88" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#4e7c6a" stop-opacity="0.85" />
+    </linearGradient>
+    <linearGradient id="hill3" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#457160" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#2e5446" stop-opacity="0.92" />
+    </linearGradient>
+    <filter id="softBlur">
+      <feGaussianBlur stdDeviation="24" />
+    </filter>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#sky)" />
+  <rect width="1600" height="900" fill="url(#sun)" />
+
+  <!-- Soft atmospheric bokeh -->
+  <circle cx="1160" cy="240" r="140" fill="#ffe5ba" opacity="0.45" filter="url(#softBlur)" />
+  <circle cx="380" cy="210" r="180" fill="#d9ece3" opacity="0.5" filter="url(#softBlur)" />
+  <circle cx="880" cy="360" r="120" fill="#f9dec2" opacity="0.35" filter="url(#softBlur)" />
+
+  <!-- Distant misty hills -->
+  <path d="M0,560 Q320,440 680,520 T1360,470 T1600,510 L1600,900 L0,900 Z" fill="url(#hill1)" />
+  <path d="M0,640 Q420,540 820,620 T1600,570 L1600,900 L0,900 Z" fill="url(#hill2)" />
+
+  <!-- Quiet campus courtyard silhouette -->
+  <g opacity="0.22" fill="#2c4f42">
+    <rect x="1040" y="530" width="140" height="75" rx="4" />
+    <polygon points="1030,530 1110,490 1190,530" />
+    <rect x="1180" y="548" width="90" height="57" rx="3" />
+    <rect x="1070" y="555" width="16" height="24" rx="2" fill="#fce8c7" opacity="0.8" />
+    <rect x="1102" y="555" width="16" height="24" rx="2" fill="#fce8c7" opacity="0.8" />
+    <rect x="1134" y="555" width="16" height="24" rx="2" fill="#fce8c7" opacity="0.8" />
+  </g>
+
+  <!-- Foreground gentle lawn & trees -->
+  <path d="M0,720 Q480,650 960,715 T1600,680 L1600,900 L0,900 Z" fill="url(#hill3)" />
+  <g fill="#2b4e40" opacity="0.38">
+    <circle cx="170" cy="640" r="85" />
+    <circle cx="240" cy="665" r="70" />
+    <circle cx="1390" cy="610" r="95" />
+    <circle cx="1475" cy="645" r="75" />
+  </g>
+</svg>

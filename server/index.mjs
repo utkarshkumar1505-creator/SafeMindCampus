@@ -1,0 +1,901 @@
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { db } from './db.mjs';
+import { generateSageReply, generateAutoTitle, detectCrisis } from './sage.mjs';
+import { encryptField, decryptField, isEncryptionEnabled } from './crypto.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+const PORT = Number(process.env.PORT || 3001);
+const IS_PROD = process.env.NODE_ENV === 'production';
+
+if (IS_PROD) {
+  app.set('trust proxy', 1);
+}
+
+app.use(express.json({ limit: '1mb' }));
+app.use(cookieParser());
+
+// Security headers (including CSP & Permissions-Policy)
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self';"
+  );
+  next();
+});
+
+// In-memory rate limiter with periodic cleanup
+const rateBuckets = new Map();
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of rateBuckets.entries()) {
+    if (now > v.resetAt) rateBuckets.delete(k);
+  }
+}, 5 * 60_000).unref();
+
+function rateLimit(maxRequests, windowMs) {
+  return (req, res, next) => {
+    const key = `${req.ip}:${req.baseUrl}${req.path}`;
+    const now = Date.now();
+    const bucket = rateBuckets.get(key);
+    if (!bucket || now > bucket.resetAt) {
+      rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+    if (bucket.count >= maxRequests) {
+      return res.status(429).json({ error: 'Too many requests right now. Please pause for a moment and try again.' });
+    }
+    bucket.count += 1;
+    next();
+  };
+}
+
+// Password hashing helpers
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password, stored) {
+  if (!stored || !stored.includes(':')) return false;
+  const [salt, hash] = stored.split(':');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(derived, 'hex'));
+}
+
+function sanitizeUser(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    email: row.email,
+    authProvider: row.auth_provider,
+    name: row.name,
+    pronouns: row.pronouns,
+    bio: row.bio,
+    college: row.college,
+    year: row.year,
+    timezone: row.timezone,
+    focusAreas: JSON.parse(row.focus_areas_json || '[]'),
+    goals: JSON.parse(row.goals_json || '[]'),
+    preferences: {
+      anonymousByDefault: Boolean(row.pref_anonymous),
+      emailNotifications: Boolean(row.pref_email_notifications),
+      weeklyCheckIn: Boolean(row.pref_weekly_checkin),
+    },
+    createdAt: row.created_at,
+  };
+}
+
+function createSession(res, userId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const now = new Date();
+  const expires = new Date(now.getTime() + 1000 * 60 * 60 * 24 * 14); // 14 days
+  db.prepare('INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)').run(
+    token,
+    userId,
+    expires.toISOString(),
+    now.toISOString()
+  );
+  res.cookie('sm_session', token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: IS_PROD,
+    maxAge: 1000 * 60 * 60 * 24 * 14,
+    path: '/',
+  });
+}
+
+function getOrCreateGuestToken(req, res) {
+  let token = req.cookies?.sm_guest;
+  if (!token) {
+    token = crypto.randomUUID();
+    res.cookie('sm_guest', token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: IS_PROD,
+      maxAge: 1000 * 60 * 60 * 24 * 365,
+      path: '/',
+    });
+  }
+  return token;
+}
+
+// Auth middleware
+app.use((req, _res, next) => {
+  const token = req.cookies?.sm_session;
+  req.user = null;
+  if (token) {
+    const session = db
+      .prepare('SELECT user_id, expires_at FROM sessions WHERE token = ?')
+      .get(token);
+    if (session && new Date(session.expires_at) > new Date()) {
+      const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(session.user_id);
+      if (userRow) {
+        req.user = sanitizeUser(userRow);
+      }
+    }
+  }
+  next();
+});
+
+function requireAuth(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Please sign in to access this private space.' });
+  }
+  next();
+}
+
+// --- AUTH ROUTES ---
+app.post('/api/auth/register', rateLimit(15, 60_000), (req, res) => {
+  const { email, password, name } = req.body || {};
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+  if (!password || String(password).length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+  }
+  const normalizedEmail = email.trim().toLowerCase();
+  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(normalizedEmail);
+  if (existing) {
+    return res.status(409).json({ error: 'An account with this email already exists.' });
+  }
+
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO users (id, email, password_hash, auth_provider, name, created_at)
+     VALUES (?, ?, ?, 'email', ?, ?)`
+  ).run(id, normalizedEmail, hashPassword(password), (name || '').trim(), now);
+
+  createSession(res, id);
+  const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  res.status(201).json({ user: sanitizeUser(userRow) });
+});
+
+app.post('/api/auth/login', rateLimit(20, 60_000), (req, res) => {
+  const { email, password } = req.body || {};
+  if (!email || !password) {
+    return res.status(400).json({ error: 'Email and password are required.' });
+  }
+  const normalizedEmail = email.trim().toLowerCase();
+  const userRow = db.prepare('SELECT * FROM users WHERE email = ?').get(normalizedEmail);
+  if (!userRow || !verifyPassword(password, userRow.password_hash)) {
+    return res.status(401).json({ error: 'Invalid email or password.' });
+  }
+  createSession(res, userRow.id);
+  res.json({ user: sanitizeUser(userRow) });
+});
+
+app.post('/api/auth/google', rateLimit(15, 60_000), async (req, res) => {
+  const { idToken, email, name } = req.body || {};
+  let verifiedEmail = '';
+  let verifiedName = '';
+
+  if (process.env.GOOGLE_CLIENT_ID) {
+    if (!idToken) {
+      return res.status(400).json({ error: 'Missing Google ID token.' });
+    }
+    try {
+      const verifyRes = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
+      );
+      if (!verifyRes.ok) {
+        return res.status(401).json({ error: 'Could not verify Google token.' });
+      }
+      const tokenInfo = await verifyRes.json();
+      if (tokenInfo.aud !== process.env.GOOGLE_CLIENT_ID || tokenInfo.email_verified !== 'true') {
+        return res.status(401).json({ error: 'Google token audience or email verification failed.' });
+      }
+      verifiedEmail = String(tokenInfo.email || '').trim().toLowerCase();
+      verifiedName = String(tokenInfo.name || '').trim();
+    } catch {
+      return res.status(502).json({ error: 'Google verification service unavailable.' });
+    }
+  } else {
+    if (IS_PROD) {
+      return res.status(403).json({
+        error: 'Google Sign-In requires GOOGLE_CLIENT_ID in production. Please sign in with email.',
+      });
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Invalid Google account selected.' });
+    }
+    verifiedEmail = email.trim().toLowerCase();
+    verifiedName = (name || '').trim();
+  }
+
+  let userRow = db.prepare('SELECT * FROM users WHERE email = ?').get(verifiedEmail);
+  if (!userRow) {
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO users (id, email, password_hash, auth_provider, name, created_at)
+       VALUES (?, ?, NULL, 'google', ?, ?)`
+    ).run(id, verifiedEmail, verifiedName, now);
+    userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  }
+  createSession(res, userRow.id);
+  res.json({ user: sanitizeUser(userRow) });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  const token = req.cookies?.sm_session;
+  if (token) {
+    db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+  }
+  res.clearCookie('sm_session', { path: '/' });
+  res.json({ ok: true });
+});
+
+app.get('/api/auth/me', (req, res) => {
+  if (!req.user) return res.json({ user: null, stats: null });
+
+  const chatsCount = db
+    .prepare('SELECT COUNT(*) as c FROM conversations WHERE user_id = ?')
+    .get(req.user.id).c;
+  const journalCount = db
+    .prepare('SELECT COUNT(*) as c FROM journal_entries WHERE user_id = ?')
+    .get(req.user.id).c;
+  const moodCount = db
+    .prepare('SELECT COUNT(*) as c FROM mood_entries WHERE user_id = ?')
+    .get(req.user.id).c;
+  const postsCount = db
+    .prepare('SELECT COUNT(*) as c FROM forum_posts WHERE author_id = ?')
+    .get(req.user.id).c;
+
+  res.json({
+    user: req.user,
+    stats: {
+      chats: chatsCount,
+      journalEntries: journalCount,
+      moods: moodCount,
+      posts: postsCount,
+    },
+  });
+});
+
+// --- PROFILE ---
+app.put('/api/profile', requireAuth, (req, res) => {
+  const {
+    name = '',
+    pronouns = '',
+    bio = '',
+    college = '',
+    year = '',
+    timezone = 'Asia/Kolkata',
+    focusAreas = [],
+    goals = [],
+    preferences = {},
+  } = req.body || {};
+
+  db.prepare(
+    `UPDATE users SET
+      name = ?, pronouns = ?, bio = ?, college = ?, year = ?, timezone = ?,
+      focus_areas_json = ?, goals_json = ?,
+      pref_anonymous = ?, pref_email_notifications = ?, pref_weekly_checkin = ?
+     WHERE id = ?`
+  ).run(
+    String(name).slice(0, 100),
+    String(pronouns).slice(0, 40),
+    String(bio).slice(0, 500),
+    String(college).slice(0, 150),
+    String(year).slice(0, 40),
+    String(timezone).slice(0, 60),
+    JSON.stringify(Array.isArray(focusAreas) ? focusAreas.slice(0, 12) : []),
+    JSON.stringify(Array.isArray(goals) ? goals.slice(0, 12) : []),
+    preferences.anonymousByDefault !== false ? 1 : 0,
+    preferences.emailNotifications ? 1 : 0,
+    preferences.weeklyCheckIn !== false ? 1 : 0,
+    req.user.id
+  );
+
+  const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  res.json({ user: sanitizeUser(updated) });
+});
+
+// --- SAGE CONVERSATIONS (Signed-in DB storage) ---
+app.get('/api/conversations', requireAuth, (req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT c.id, c.title, c.mood, c.created_at as createdAt, c.updated_at as updatedAt,
+              (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) as messageCount
+       FROM conversations c
+       WHERE c.user_id = ?
+       ORDER BY c.updated_at DESC`
+    )
+    .all(req.user.id);
+  res.json({ conversations: rows });
+});
+
+app.post('/api/conversations', requireAuth, (req, res) => {
+  const { title = 'New conversation', mood = '' } = req.body || {};
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    'INSERT INTO conversations (id, user_id, title, mood, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).run(id, req.user.id, String(title).slice(0, 100), String(mood).slice(0, 40), now, now);
+  res.status(201).json({
+    conversation: { id, title, mood, createdAt: now, updatedAt: now, messageCount: 0 },
+  });
+});
+
+app.post('/api/conversations/import', requireAuth, (req, res) => {
+  const { conversations = [] } = req.body || {};
+  if (!Array.isArray(conversations) || conversations.length === 0) {
+    return res.json({ imported: 0 });
+  }
+  const insertConv = db.prepare(
+    'INSERT INTO conversations (id, user_id, title, mood, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+  );
+  const insertMsg = db.prepare(
+    'INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)'
+  );
+
+  let imported = 0;
+  for (const c of conversations.slice(0, 20)) {
+    const msgs = Array.isArray(c.messages)
+      ? c.messages.filter((m) => m && m.id !== 'welcome' && (m.role === 'user' || m.role === 'assistant') && m.content)
+      : [];
+    if (msgs.length === 0) continue;
+
+    const convId = crypto.randomUUID();
+    const createdAt = c.createdAt || new Date().toISOString();
+    const updatedAt = c.updatedAt || createdAt;
+    insertConv.run(convId, req.user.id, String(c.title || 'Imported chat').slice(0, 100), String(c.mood || '').slice(0, 40), createdAt, updatedAt);
+    for (const m of msgs.slice(0, 100)) {
+      insertMsg.run(crypto.randomUUID(), convId, m.role, encryptField(String(m.content).slice(0, 8000)), m.createdAt || createdAt);
+    }
+    imported += 1;
+  }
+  res.json({ imported });
+});
+
+app.patch('/api/conversations/:id', requireAuth, (req, res) => {
+  const { title } = req.body || {};
+  if (!title || !String(title).trim()) {
+    return res.status(400).json({ error: 'Title cannot be empty.' });
+  }
+  const conv = db
+    .prepare('SELECT id FROM conversations WHERE id = ? AND user_id = ?')
+    .get(req.params.id, req.user.id);
+  if (!conv) return res.status(404).json({ error: 'Conversation not found.' });
+
+  const now = new Date().toISOString();
+  db.prepare('UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?').run(
+    String(title).trim().slice(0, 100),
+    now,
+    conv.id
+  );
+  res.json({ ok: true, title: String(title).trim().slice(0, 100) });
+});
+
+app.delete('/api/conversations/:id', requireAuth, (req, res) => {
+  const result = db
+    .prepare('DELETE FROM conversations WHERE id = ? AND user_id = ?')
+    .run(req.params.id, req.user.id);
+  if (result.changes === 0) return res.status(404).json({ error: 'Conversation not found.' });
+  res.json({ ok: true });
+});
+
+app.get('/api/conversations/:id/messages', requireAuth, (req, res) => {
+  const conv = db
+    .prepare('SELECT id, title, mood, created_at as createdAt, updated_at as updatedAt FROM conversations WHERE id = ? AND user_id = ?')
+    .get(req.params.id, req.user.id);
+  if (!conv) return res.status(404).json({ error: 'Conversation not found.' });
+
+  const messages = db
+    .prepare('SELECT id, role, content, created_at as createdAt FROM messages WHERE conversation_id = ? ORDER BY created_at ASC')
+    .all(conv.id)
+    .map((m) => ({ ...m, content: decryptField(m.content) }));
+  res.json({ conversation: conv, messages });
+});
+
+// --- SAGE STREAMING CHAT ---
+app.post('/api/chat/stream', rateLimit(30, 60_000), async (req, res) => {
+  const { message, history = [], conversationId = null, mood = '' } = req.body || {};
+  if (!message || !String(message).trim()) {
+    return res.status(400).json({ error: 'Message cannot be empty.' });
+  }
+
+  const userText = String(message).trim();
+  let activeConvId = conversationId;
+  let autoTitle = null;
+
+  if (req.user) {
+    const now = new Date().toISOString();
+    if (!activeConvId) {
+      activeConvId = crypto.randomUUID();
+      autoTitle = generateAutoTitle(userText);
+      db.prepare(
+        'INSERT INTO conversations (id, user_id, title, mood, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+      ).run(activeConvId, req.user.id, autoTitle, String(mood || ''), now, now);
+    } else {
+      const conv = db
+        .prepare('SELECT id, title FROM conversations WHERE id = ? AND user_id = ?')
+        .get(activeConvId, req.user.id);
+      if (!conv) {
+        return res.status(404).json({ error: 'Conversation not found.' });
+      }
+      if (conv.title === 'New conversation' || conv.title === 'Quiet check-in') {
+        autoTitle = generateAutoTitle(userText);
+        db.prepare('UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?').run(
+          autoTitle,
+          now,
+          activeConvId
+        );
+      } else {
+        db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(now, activeConvId);
+      }
+    }
+
+    db.prepare(
+      'INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(crypto.randomUUID(), activeConvId, 'user', encryptField(userText), now);
+  } else {
+    autoTitle = generateAutoTitle(userText);
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  let aborted = false;
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      aborted = true;
+    }
+  });
+
+  const fullReply = await generateSageReply({
+    userMessage: userText,
+    history,
+    profile: req.user,
+    mood,
+  });
+
+  if (activeConvId || autoTitle) {
+    res.write(
+      `data: ${JSON.stringify({ type: 'meta', conversationId: activeConvId, title: autoTitle })}\n\n`
+    );
+  }
+
+  // Stream word by word cleanly preserving spaces/newlines
+  const tokens = fullReply.match(/\S+\s*/g) || [fullReply];
+  let streamedSoFar = '';
+
+  for (const token of tokens) {
+    if (aborted) break;
+    streamedSoFar += token;
+    res.write(`data: ${JSON.stringify({ type: 'token', token })}\n\n`);
+    await new Promise((r) => setTimeout(r, 24));
+  }
+
+  if (req.user && activeConvId && streamedSoFar.trim()) {
+    const now = new Date().toISOString();
+    db.prepare(
+      'INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(crypto.randomUUID(), activeConvId, 'assistant', encryptField(streamedSoFar.trim()), now);
+    db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(now, activeConvId);
+  }
+
+  if (!aborted) {
+    res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
+    res.end();
+  }
+});
+
+// --- THERAPY INTAKE ---
+app.post('/api/therapy-intake', rateLimit(10, 60_000), (req, res) => {
+  const { name, email, concerns, preferredSpecialisation, availability, urgency } = req.body || {};
+  if (!name?.trim() || !email?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Please provide a valid name and email address.' });
+  }
+  if (!concerns?.trim() || concerns.trim().length < 10) {
+    return res.status(400).json({ error: 'Please share a few words about what you are going through (at least 10 characters).' });
+  }
+  if (!preferredSpecialisation || !availability || !urgency) {
+    return res.status(400).json({ error: 'Please select specialisation, availability, and urgency.' });
+  }
+
+  const id = crypto.randomUUID();
+  db.prepare(
+    `INSERT INTO therapy_intakes (id, user_id, name, email, concerns, preferred_specialisation, availability, urgency, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    req.user?.id || null,
+    name.trim().slice(0, 100),
+    email.trim().toLowerCase(),
+    encryptField(concerns.trim().slice(0, 2000)),
+    String(preferredSpecialisation).slice(0, 100),
+    String(availability).slice(0, 100),
+    String(urgency).slice(0, 50),
+    new Date().toISOString()
+  );
+
+  res.status(201).json({ ok: true, id });
+});
+
+// --- ANONYMOUS COMMUNITY FORUM ---
+app.get('/api/forum', (req, res) => {
+  const guestToken = req.cookies?.sm_guest || '';
+  const userId = req.user?.id || '';
+
+  const posts = db
+    .prepare('SELECT id, author_id, guest_token, title, category, body, created_at as createdAt FROM forum_posts ORDER BY created_at DESC')
+    .all();
+
+  const replies = db
+    .prepare('SELECT id, post_id as postId, author_id, guest_token, body, created_at as createdAt FROM forum_replies ORDER BY created_at ASC')
+    .all();
+
+  const repliesByPost = new Map();
+  for (const r of replies) {
+    const isMine = Boolean((userId && r.author_id === userId) || (guestToken && r.guest_token === guestToken));
+    const safeReply = {
+      id: r.id,
+      postId: r.postId,
+      body: r.body,
+      createdAt: r.createdAt,
+      isMine,
+    };
+    if (!repliesByPost.has(r.postId)) repliesByPost.set(r.postId, []);
+    repliesByPost.get(r.postId).push(safeReply);
+  }
+
+  const safePosts = posts.map((p) => ({
+    id: p.id,
+    title: p.title,
+    category: p.category,
+    body: p.body,
+    createdAt: p.createdAt,
+    isMine: Boolean((userId && p.author_id === userId) || (guestToken && p.guest_token === guestToken)),
+    replies: repliesByPost.get(p.id) || [],
+  }));
+
+  res.json({ posts: safePosts });
+});
+
+app.post('/api/forum', rateLimit(15, 60_000), (req, res) => {
+  const { title, category, body } = req.body || {};
+  if (!title?.trim() || title.trim().length < 4) {
+    return res.status(400).json({ error: 'Please write a short topic title (at least 4 characters).' });
+  }
+  if (!body?.trim() || body.trim().length < 8) {
+    return res.status(400).json({ error: 'Please share a bit more in your post (at least 8 characters).' });
+  }
+  const guestToken = getOrCreateGuestToken(req, res);
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const crisisDetected = detectCrisis(`${title} ${body}`);
+
+  db.prepare(
+    'INSERT INTO forum_posts (id, author_id, guest_token, title, category, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(
+    id,
+    req.user?.id || null,
+    guestToken,
+    title.trim().slice(0, 160),
+    String(category || 'General').slice(0, 40),
+    body.trim().slice(0, 3000),
+    now
+  );
+
+  res.status(201).json({
+    crisisDetected,
+    post: {
+      id,
+      title: title.trim().slice(0, 160),
+      category: String(category || 'General').slice(0, 40),
+      body: body.trim().slice(0, 3000),
+      createdAt: now,
+      isMine: true,
+      replies: [],
+    },
+  });
+});
+
+app.post('/api/forum/:id/report', rateLimit(10, 60_000), (req, res) => {
+  const { reason = 'Needs moderator check' } = req.body || {};
+  const post = db.prepare('SELECT id FROM forum_posts WHERE id = ?').get(req.params.id);
+  if (!post) return res.status(404).json({ error: 'Post not found.' });
+
+  db.prepare('INSERT INTO forum_reports (id, post_id, reason, created_at) VALUES (?, ?, ?, ?)').run(
+    crypto.randomUUID(),
+    post.id,
+    String(reason).slice(0, 300),
+    new Date().toISOString()
+  );
+  res.status(201).json({ ok: true });
+});
+
+app.delete('/api/forum/:id', (req, res) => {
+  const guestToken = req.cookies?.sm_guest || '';
+  const userId = req.user?.id || '';
+  const post = db.prepare('SELECT author_id, guest_token FROM forum_posts WHERE id = ?').get(req.params.id);
+  if (!post) return res.status(404).json({ error: 'Post not found.' });
+
+  const isOwner = Boolean((userId && post.author_id === userId) || (guestToken && post.guest_token === guestToken));
+  if (!isOwner) return res.status(403).json({ error: 'You can only delete your own posts.' });
+
+  db.prepare('DELETE FROM forum_posts WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+app.post('/api/forum/:id/replies', (req, res) => {
+  const { body } = req.body || {};
+  if (!body?.trim() || body.trim().length < 2) {
+    return res.status(400).json({ error: 'Please write a reply before posting.' });
+  }
+  const post = db.prepare('SELECT id FROM forum_posts WHERE id = ?').get(req.params.id);
+  if (!post) return res.status(404).json({ error: 'Topic not found.' });
+
+  const guestToken = getOrCreateGuestToken(req, res);
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+
+  db.prepare(
+    'INSERT INTO forum_replies (id, post_id, author_id, guest_token, body, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).run(id, post.id, req.user?.id || null, guestToken, body.trim().slice(0, 2000), now);
+
+  res.status(201).json({
+    reply: {
+      id,
+      postId: post.id,
+      body: body.trim().slice(0, 2000),
+      createdAt: now,
+      isMine: true,
+    },
+  });
+});
+
+app.delete('/api/forum/replies/:replyId', (req, res) => {
+  const guestToken = req.cookies?.sm_guest || '';
+  const userId = req.user?.id || '';
+  const reply = db
+    .prepare('SELECT author_id, guest_token FROM forum_replies WHERE id = ?')
+    .get(req.params.replyId);
+  if (!reply) return res.status(404).json({ error: 'Reply not found.' });
+
+  const isOwner = Boolean((userId && reply.author_id === userId) || (guestToken && reply.guest_token === guestToken));
+  if (!isOwner) return res.status(403).json({ error: 'You can only delete your own replies.' });
+
+  db.prepare('DELETE FROM forum_replies WHERE id = ?').run(req.params.replyId);
+  res.json({ ok: true });
+});
+
+// --- VOLUNTEER ---
+app.post('/api/volunteer', rateLimit(10, 60_000), (req, res) => {
+  const { roleType, name, email, college, experience, availability, motivation } = req.body || {};
+  if (!roleType || !name?.trim() || !email?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Please provide your role, name, and a valid email.' });
+  }
+  if (!college?.trim() || !motivation?.trim()) {
+    return res.status(400).json({ error: 'Please include your college and why you want to volunteer.' });
+  }
+
+  const id = crypto.randomUUID();
+  db.prepare(
+    `INSERT INTO volunteer_applications (id, role_type, name, email, college, experience, availability, motivation, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    String(roleType).slice(0, 80),
+    name.trim().slice(0, 100),
+    email.trim().toLowerCase(),
+    college.trim().slice(0, 150),
+    String(experience || '').trim().slice(0, 1000),
+    String(availability || '').trim().slice(0, 200),
+    motivation.trim().slice(0, 2000),
+    new Date().toISOString()
+  );
+  res.status(201).json({ ok: true, id });
+});
+
+// --- JOURNAL (Private per user) ---
+app.get('/api/journal', requireAuth, (req, res) => {
+  const entries = db
+    .prepare(
+      'SELECT id, title, prompt_used as promptUsed, content, created_at as createdAt, updated_at as updatedAt FROM journal_entries WHERE user_id = ? ORDER BY created_at DESC'
+    )
+    .all(req.user.id)
+    .map((e) => ({ ...e, content: decryptField(e.content) }));
+  res.json({ entries });
+});
+
+app.post('/api/journal', requireAuth, (req, res) => {
+  const { title, promptUsed = '', content } = req.body || {};
+  if (!content?.trim()) {
+    return res.status(400).json({ error: 'Please write something before saving.' });
+  }
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const safeTitle = (title || '').trim().slice(0, 140) || 'Untitled reflection';
+  db.prepare(
+    'INSERT INTO journal_entries (id, user_id, title, prompt_used, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(id, req.user.id, safeTitle, String(promptUsed).slice(0, 200), encryptField(content.trim()), now, now);
+
+  res.status(201).json({
+    entry: { id, title: safeTitle, promptUsed, content: content.trim(), createdAt: now, updatedAt: now },
+  });
+});
+
+app.delete('/api/journal/:id', requireAuth, (req, res) => {
+  const result = db
+    .prepare('DELETE FROM journal_entries WHERE id = ? AND user_id = ?')
+    .run(req.params.id, req.user.id);
+  if (result.changes === 0) return res.status(404).json({ error: 'Journal entry not found.' });
+  res.json({ ok: true });
+});
+
+// --- MOOD TRACKER (Private per user) ---
+app.get('/api/mood', requireAuth, (req, res) => {
+  const entries = db
+    .prepare(
+      'SELECT id, mood_score as moodScore, mood_label as moodLabel, note, created_at as createdAt FROM mood_entries WHERE user_id = ? ORDER BY created_at DESC'
+    )
+    .all(req.user.id);
+  res.json({ entries });
+});
+
+app.post('/api/mood', requireAuth, (req, res) => {
+  const { moodScore, moodLabel, note = '' } = req.body || {};
+  const score = Number(moodScore);
+  if (!Number.isFinite(score) || score < 1 || score > 5 || !moodLabel) {
+    return res.status(400).json({ error: 'Please select a mood.' });
+  }
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    'INSERT INTO mood_entries (id, user_id, mood_score, mood_label, note, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).run(id, req.user.id, score, String(moodLabel).slice(0, 40), String(note).trim().slice(0, 500), now);
+
+  res.status(201).json({
+    entry: { id, moodScore: score, moodLabel, note: String(note).trim(), createdAt: now },
+  });
+});
+
+app.delete('/api/mood/:id', requireAuth, (req, res) => {
+  const result = db
+    .prepare('DELETE FROM mood_entries WHERE id = ? AND user_id = ?')
+    .run(req.params.id, req.user.id);
+  if (result.changes === 0) return res.status(404).json({ error: 'Mood entry not found.' });
+  res.json({ ok: true });
+});
+
+// --- SAVED RESOURCES (Private per user) ---
+app.get('/api/saved-resources', requireAuth, (req, res) => {
+  const rows = db
+    .prepare('SELECT resource_id as resourceId FROM saved_resources WHERE user_id = ?')
+    .all(req.user.id);
+  res.json({ savedIds: rows.map((r) => r.resourceId) });
+});
+
+app.post('/api/saved-resources/toggle', requireAuth, (req, res) => {
+  const { resourceId } = req.body || {};
+  if (!resourceId) return res.status(400).json({ error: 'Resource ID required.' });
+  const existing = db
+    .prepare('SELECT id FROM saved_resources WHERE user_id = ? AND resource_id = ?')
+    .get(req.user.id, String(resourceId));
+
+  if (existing) {
+    db.prepare('DELETE FROM saved_resources WHERE id = ?').run(existing.id);
+    return res.json({ saved: false });
+  }
+  db.prepare('INSERT INTO saved_resources (id, user_id, resource_id, created_at) VALUES (?, ?, ?, ?)').run(
+    crypto.randomUUID(),
+    req.user.id,
+    String(resourceId),
+    new Date().toISOString()
+  );
+  res.json({ saved: true });
+});
+
+// --- HEALTHCHECK & DPDP ACCOUNT CONTROLS ---
+app.get('/api/health', (_req, res) => {
+  try {
+    db.prepare('SELECT 1').get();
+    res.json({
+      ok: true,
+      status: 'healthy',
+      encryptionAtRest: isEncryptionEnabled(),
+      timestamp: new Date().toISOString(),
+    });
+  } catch {
+    res.status(503).json({ ok: false, status: 'unhealthy' });
+  }
+});
+
+app.get('/api/account/export', requireAuth, rateLimit(10, 60_000), (req, res) => {
+  const conversations = db
+    .prepare('SELECT id, title, mood, created_at as createdAt, updated_at as updatedAt FROM conversations WHERE user_id = ?')
+    .all(req.user.id)
+    .map((c) => ({
+      ...c,
+      messages: db
+        .prepare('SELECT role, content, created_at as createdAt FROM messages WHERE conversation_id = ? ORDER BY created_at ASC')
+        .all(c.id)
+        .map((m) => ({ ...m, content: decryptField(m.content) })),
+    }));
+
+  const journalEntries = db
+    .prepare('SELECT id, title, prompt_used as promptUsed, content, created_at as createdAt FROM journal_entries WHERE user_id = ?')
+    .all(req.user.id)
+    .map((e) => ({ ...e, content: decryptField(e.content) }));
+  const moodEntries = db
+    .prepare('SELECT id, mood_score as moodScore, mood_label as moodLabel, note, created_at as createdAt FROM mood_entries WHERE user_id = ?')
+    .all(req.user.id);
+  const savedResources = db
+    .prepare('SELECT resource_id as resourceId, created_at as createdAt FROM saved_resources WHERE user_id = ?')
+    .all(req.user.id);
+
+  res.setHeader('Content-Disposition', 'attachment; filename="safemind-my-data.json"');
+  res.json({
+    exportedAt: new Date().toISOString(),
+    profile: req.user,
+    conversations,
+    journalEntries,
+    moodEntries,
+    savedResources,
+  });
+});
+
+app.delete('/api/account', requireAuth, rateLimit(5, 60_000), (req, res) => {
+  const { password } = req.body || {};
+  const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  if (!userRow) return res.status(404).json({ error: 'Account not found.' });
+
+  if (userRow.auth_provider === 'email') {
+    if (!password || !verifyPassword(password, userRow.password_hash)) {
+      return res.status(401).json({ error: 'Please enter your current password to confirm account deletion.' });
+    }
+  }
+
+  db.prepare('DELETE FROM users WHERE id = ?').run(req.user.id);
+  res.clearCookie('sm_session', { path: '/' });
+  res.json({ ok: true });
+});
+
+// Serve production build if present
+const distDir = path.join(__dirname, '..', 'dist');
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.get('/{*splat}', (_req, res) => {
+    res.sendFile('index.html', { root: distDir });
+  });
+}
+
+app.listen(PORT, () => {
+  console.log(`SafeMind Campus server running on http://localhost:${PORT}`);
+});

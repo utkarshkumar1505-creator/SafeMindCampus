@@ -1,7 +1,25 @@
 # SafeMind Campus
 
+[![CI](https://github.com/utkarshkumar1505-creator/SafeMindCampus/actions/workflows/ci.yml/badge.svg)](https://github.com/utkarshkumar1505-creator/SafeMindCampus/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-3b7a68.svg)](./LICENSE)
+[![Node](https://img.shields.io/badge/Node.js-24%2B-339933.svg)](https://nodejs.org/)
+[![React](https://img.shields.io/badge/React-18-61dafb.svg)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178c6.svg)](https://www.typescriptlang.org/)
+
 > **You don’t have to carry it alone.**
 > A free, private, 24/7 mental health support platform designed for college students in India.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  U["Student Browser<br/>(React + Vite + 3D Canvas)"] -->|HTTPS / HttpOnly Cookies| API["Express API Server<br/>(CSP, Rate Limit, Auth)"]
+  API --> SAGE["Sage Peer Listener<br/>(Gemini 2.5 Flash / Local Engine)"]
+  API --> CRYPTO["AES-256-GCM<br/>(DATA_ENCRYPTION_KEY)"]
+  CRYPTO --> DB[("SQLite WAL<br/>(node:sqlite)")]
+```
 
 ---
 

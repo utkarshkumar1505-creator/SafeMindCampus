@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+
+      - name: Production build
+        run: npm run build
+
+      - name: Run Sage unit evaluation tests
+        run: node server/test-sage.mjs
+
+      - name: Run live API security & isolation tests
+        env:
+          DATA_ENCRYPTION_KEY: ci-test-encryption-key-not-for-prod
+        run: |
+          node server/index.mjs &
+          SERVER_PID=$!
+          for i in $(seq 1 20); do
+            if curl -sf http://localhost:3001/api/health > /dev/null; then
+              break
+            fi
+            sleep 0.5
+          done
+          node server/test-api.mjs
+          kill $SERVER_PID

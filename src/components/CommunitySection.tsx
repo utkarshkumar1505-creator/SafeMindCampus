@@ -17,6 +17,7 @@ interface ForumPost {
   title: string;
   category: string;
   body: string;
+  isExample?: boolean;
   createdAt: string;
   isMine: boolean;
   replies: ForumReply[];
@@ -196,12 +197,25 @@ export function CommunitySection() {
           {visiblePosts.map((post, idx) => (
             <RevealCard key={post.id} delayMs={idx * 50} className="card">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span className="pill-chip" style={{ fontSize: '0.78rem' }}>
                     {post.category}
                   </span>
+                  {post.isExample && (
+                    <span
+                      className="pill-chip"
+                      style={{
+                        fontSize: '0.74rem',
+                        background: 'var(--accent-warm-soft)',
+                        color: 'var(--accent-warm)',
+                        borderColor: 'var(--accent-warm)',
+                      }}
+                    >
+                      Example post
+                    </span>
+                  )}
                   <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                    Anonymous student • {new Date(post.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                    {post.isExample ? 'Sample entry' : 'Anonymous student'} • {new Date(post.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
                   </span>
                 </div>
                 {post.isMine && (

@@ -671,7 +671,7 @@ app.get('/api/forum', (req, res) => {
   const userId = req.user?.id || '';
 
   const posts = db
-    .prepare('SELECT id, author_id, guest_token, title, category, body, created_at as createdAt FROM forum_posts ORDER BY created_at DESC')
+    .prepare('SELECT id, author_id, guest_token, title, category, body, is_example as isExample, created_at as createdAt FROM forum_posts ORDER BY created_at DESC')
     .all();
 
   const replies = db
@@ -697,6 +697,7 @@ app.get('/api/forum', (req, res) => {
     title: p.title,
     category: p.category,
     body: p.body,
+    isExample: Boolean(p.isExample),
     createdAt: p.createdAt,
     isMine: Boolean((userId && p.author_id === userId) || (guestToken && p.guest_token === guestToken)),
     replies: repliesByPost.get(p.id) || [],
@@ -742,6 +743,7 @@ app.post('/api/forum', rateLimit(15, 60_000), (req, res) => {
       title: title.trim().slice(0, 160),
       category: safeCategory,
       body: body.trim().slice(0, 3000),
+      isExample: false,
       createdAt: now,
       isMine: true,
       replies: [],

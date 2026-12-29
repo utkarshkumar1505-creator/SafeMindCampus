@@ -159,6 +159,22 @@ if (!userCols.has('email_hash')) {
 }
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_hash ON users(email_hash)');
 
+const forumCols = new Set(db.prepare('PRAGMA table_info(forum_posts)').all().map((c) => c.name));
+if (!forumCols.has('is_example')) {
+  db.exec('ALTER TABLE forum_posts ADD COLUMN is_example INTEGER NOT NULL DEFAULT 0');
+}
+
+// Mark known built-in starter posts as examples in existing databases
+const EXAMPLE_TITLES = [
+  'End-sem exams are 10 days away and my brain just freezes when I open the syllabus',
+  'Moved 1,500 km away for college and the homesickness hits hardest on Sunday evenings',
+  'Constant burnout from juggling classes, placement prep, and society work',
+];
+const markExampleStmt = db.prepare('UPDATE forum_posts SET is_example = 1 WHERE title = ? AND author_id IS NULL AND guest_token IS NULL');
+for (const t of EXAMPLE_TITLES) {
+  markExampleStmt.run(t);
+}
+
 // Seed starter anonymous forum posts if empty
 const postCount = db.prepare('SELECT COUNT(*) as count FROM forum_posts').get().count;
 if (postCount === 0) {
@@ -200,7 +216,7 @@ if (postCount === 0) {
   ];
 
   const insertPost = db.prepare(
-    'INSERT INTO forum_posts (id, author_id, guest_token, title, category, body, created_at) VALUES (?, NULL, NULL, ?, ?, ?, ?)'
+    'INSERT INTO forum_posts (id, author_id, guest_token, title, category, body, is_example, created_at) VALUES (?, NULL, NULL, ?, ?, ?, 1, ?)'
   );
   const insertReply = db.prepare(
     'INSERT INTO forum_replies (id, post_id, author_id, guest_token, body, created_at) VALUES (?, ?, NULL, NULL, ?, ?)'

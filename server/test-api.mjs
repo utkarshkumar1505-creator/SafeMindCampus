@@ -145,6 +145,8 @@ async function run() {
   const forumJson = await forumList.json();
   const seenByB = forumJson.posts.find((p) => p.id === post.id);
   assert.ok(seenByB);
+  assert.equal(seenByB.isExample, false, 'User-created post must not be marked as an example');
+  assert.equal(forumJson.posts.some((p) => p.isExample === true), true, 'Built-in starter posts must be labeled as examples');
   assert.equal(seenByB.isMine, false);
   assert.equal('author_id' in seenByB, false, 'author_id must never be exposed');
   assert.equal('email' in seenByB, false, 'email must never be exposed');

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { AppLang, TRANSLATIONS } from '../i18n/translations';
 
 export interface UserProfile {
   id: string;
@@ -41,6 +42,9 @@ interface AppContextValue {
   authLoading: boolean;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
+  lang: AppLang;
+  toggleLang: () => void;
+  t: (typeof TRANSLATIONS)['en'];
   authModalOpen: boolean;
   setAuthModalOpen: (open: boolean) => void;
   urgentModalOpen: boolean;
@@ -73,6 +77,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [theme]);
 
   const toggleTheme = () => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+
+  const [lang, setLang] = useState<AppLang>(() => {
+    const saved = localStorage.getItem('safemind_lang');
+    return saved === 'hi' ? 'hi' : 'en';
+  });
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    localStorage.setItem('safemind_lang', lang);
+  }, [lang]);
+
+  const toggleLang = () => setLang((prev) => (prev === 'en' ? 'hi' : 'en'));
+  const t = TRANSLATIONS[lang];
 
   const notify = useCallback((message: string, type: 'success' | 'error' = 'success') => {
     const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
@@ -145,6 +162,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         authLoading,
         theme,
         toggleTheme,
+        lang,
+        toggleLang,
+        t,
         authModalOpen,
         setAuthModalOpen,
         urgentModalOpen,

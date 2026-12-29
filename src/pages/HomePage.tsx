@@ -16,8 +16,10 @@ import { TherapySection } from '../components/TherapySection';
 import { ResourcesSection } from '../components/ResourcesSection';
 import { CommunitySection } from '../components/CommunitySection';
 import { VolunteerSection } from '../components/VolunteerSection';
+import { useApp } from '../context/AppContext';
 
 export function HomePage() {
+  const { t } = useApp();
   const [searchParams] = useSearchParams();
   const convParam = searchParams.get('chat');
   const [scrollY, setScrollY] = useState(0);
@@ -34,7 +36,7 @@ export function HomePage() {
   };
 
   return (
-    <main>
+    <main id="main-content" tabIndex={-1}>
       {/* Opening Hero Section */}
       <section
         aria-labelledby="hero-heading"
@@ -115,7 +117,7 @@ export function HomePage() {
                 letterSpacing: '-0.02em',
               }}
             >
-              You don’t have to carry it alone
+              {t.heroTitle}
             </h1>
 
             <p
@@ -127,7 +129,7 @@ export function HomePage() {
                 maxWidth: 590,
               }}
             >
-              A warm, private space for college students across India. Talk with Sage anytime, explore Indian crisis & self-help resources, or read an anonymous student community.
+              {t.heroSubtitle}
             </p>
 
             {/* Trust chips */}
@@ -137,15 +139,15 @@ export function HomePage() {
             >
               <span className="pill-chip">
                 <Sparkles size={14} color="var(--accent-primary)" />
-                Free
+                {t.chipFree}
               </span>
               <span className="pill-chip">
                 <ShieldCheck size={14} color="var(--accent-primary)" />
-                Confidential
+                {t.chipConfidential}
               </span>
               <span className="pill-chip">
                 <Clock size={14} color="var(--accent-primary)" />
-                24/7
+                {t.chip247}
               </span>
             </div>
 
@@ -161,7 +163,7 @@ export function HomePage() {
                 onClick={() => scrollTo('chat')}
               >
                 <MessageCircleHeart size={19} />
-                Start a free chat
+                {t.ctaChat}
               </button>
               <button
                 type="button"
@@ -170,7 +172,7 @@ export function HomePage() {
                 onClick={() => scrollTo('therapy')}
               >
                 <CalendarHeart size={18} />
-                Find a therapist
+                {t.ctaTherapy}
               </button>
             </div>
           </div>

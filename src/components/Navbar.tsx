@@ -18,7 +18,7 @@ import {
 import { useApp } from '../context/AppContext';
 
 export function Navbar() {
-  const { user, theme, toggleTheme, setAuthModalOpen, setUrgentModalOpen, signOut } = useApp();
+  const { user, theme, toggleTheme, lang, toggleLang, t, setAuthModalOpen, setUrgentModalOpen, signOut } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
@@ -84,12 +84,12 @@ export function Navbar() {
         {/* Desktop navigation links */}
         <nav aria-label="Primary sections" className="nav-desktop" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {[
-            ['Services', 'services'],
-            ['Chat with Sage', 'chat'],
-            ['Therapy', 'therapy'],
-            ['Resources', 'resources'],
-            ['Community', 'community'],
-            ['Volunteer', 'volunteer'],
+            [t.nav.services, 'services'],
+            [t.nav.chat, 'chat'],
+            [t.nav.therapy, 'therapy'],
+            [t.nav.resources, 'resources'],
+            [t.nav.community, 'community'],
+            [t.nav.volunteer, 'volunteer'],
           ].map(([label, id]) => (
             <button
               key={id}
@@ -108,10 +108,20 @@ export function Navbar() {
             type="button"
             className="btn btn-urgent btn-sm"
             onClick={() => setUrgentModalOpen(true)}
-            aria-label="I need urgent help"
+            aria-label={t.urgentHelp}
           >
             <PhoneCall size={15} />
-            <span className="hide-xs">I need urgent help</span>
+            <span className="hide-xs">{t.urgentHelp}</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={toggleLang}
+            aria-label={lang === 'en' ? 'Switch language to Hindi' : 'Switch language to English'}
+            style={{ fontWeight: 600, padding: '6px 10px' }}
+          >
+            {lang === 'en' ? 'हिंदी' : 'EN'}
           </button>
 
           <button
@@ -134,7 +144,7 @@ export function Navbar() {
               className="btn btn-primary btn-sm"
               onClick={() => setAuthModalOpen(true)}
             >
-              Sign in
+              {t.signIn}
             </button>
           ) : (
             <div style={{ position: 'relative' }}>

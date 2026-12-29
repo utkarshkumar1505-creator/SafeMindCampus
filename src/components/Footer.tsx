@@ -2,8 +2,10 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { HeartHandshake, PhoneCall } from 'lucide-react';
 import { INDIAN_HELPLINES } from '../data/content';
+import { useApp } from '../context/AppContext';
 
 export function Footer() {
+  const { t } = useApp();
   return (
     <footer
       style={{
@@ -35,7 +37,7 @@ export function Footer() {
               </span>
             </div>
             <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
-              Free, private, 24/7 mental health support built for college students across India. Zero gamification, zero judgment.
+              {t.footerTagline}
             </p>
           </div>
 
@@ -77,7 +79,7 @@ export function Footer() {
           }}
         >
           <span>© {new Date().getFullYear()} SafeMind Campus. Free & confidential student support.</span>
-          <strong style={{ color: 'var(--text-secondary)' }}>Not a replacement for professional care.</strong>
+          <strong style={{ color: 'var(--text-secondary)' }}>{t.footerDisclaimer}</strong>
         </div>
       </div>
     </footer>

@@ -81,6 +81,7 @@ function sanitizeUser(row) {
     id: row.id,
     email: row.email,
     authProvider: row.auth_provider,
+    emailVerified: Boolean(row.email_verified),
     name: row.name,
     pronouns: row.pronouns,
     bio: row.bio,
@@ -157,6 +158,17 @@ function requireAuth(req, res, next) {
   next();
 }
 
+function hashVerificationToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
+function createEmailVerificationToken() {
+  const raw = crypto.randomBytes(24).toString('hex');
+  const hash = hashVerificationToken(raw);
+  const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24).toISOString(); // 24 hours
+  return { raw, hash, expiresAt };
+}
+
 // --- AUTH ROUTES ---
 app.post('/api/auth/register', rateLimit(15, 60_000), (req, res) => {
   const { email, password, name } = req.body || {};
@@ -174,14 +186,56 @@ app.post('/api/auth/register', rateLimit(15, 60_000), (req, res) => {
 
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
+  const verification = createEmailVerificationToken();
   db.prepare(
-    `INSERT INTO users (id, email, password_hash, auth_provider, name, created_at)
-     VALUES (?, ?, ?, 'email', ?, ?)`
-  ).run(id, normalizedEmail, hashPassword(password), (name || '').trim(), now);
+    `INSERT INTO users (id, email, password_hash, auth_provider, email_verified, verification_token_hash, verification_expires_at, name, created_at)
+     VALUES (?, ?, ?, 'email', 0, ?, ?, ?, ?)`
+  ).run(id, normalizedEmail, hashPassword(password), verification.hash, verification.expiresAt, (name || '').trim(), now);
 
   createSession(res, id);
   const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
-  res.status(201).json({ user: sanitizeUser(userRow) });
+  const response = { user: sanitizeUser(userRow) };
+  if (!IS_PROD) {
+    response.devVerificationToken = verification.raw;
+  }
+  res.status(201).json(response);
+});
+
+app.post('/api/auth/verify-email', rateLimit(20, 60_000), (req, res) => {
+  const { token } = req.body || {};
+  if (!token || typeof token !== 'string' || token.trim().length < 16) {
+    return res.status(400).json({ error: 'A valid verification token is required.' });
+  }
+  const hash = hashVerificationToken(token.trim());
+  const userRow = db
+    .prepare('SELECT * FROM users WHERE verification_token_hash = ?')
+    .get(hash);
+  if (!userRow) {
+    return res.status(400).json({ error: 'Invalid or already used verification token.' });
+  }
+  if (!userRow.verification_expires_at || new Date(userRow.verification_expires_at) < new Date()) {
+    return res.status(400).json({ error: 'This verification token has expired. Please request a new one.' });
+  }
+  db.prepare(
+    'UPDATE users SET email_verified = 1, verification_token_hash = NULL, verification_expires_at = NULL WHERE id = ?'
+  ).run(userRow.id);
+  const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(userRow.id);
+  res.json({ ok: true, user: sanitizeUser(updated) });
+});
+
+app.post('/api/auth/resend-verification', requireAuth, rateLimit(5, 60_000), (req, res) => {
+  if (req.user.emailVerified) {
+    return res.json({ ok: true, alreadyVerified: true });
+  }
+  const verification = createEmailVerificationToken();
+  db.prepare(
+    'UPDATE users SET verification_token_hash = ?, verification_expires_at = ? WHERE id = ?'
+  ).run(verification.hash, verification.expiresAt, req.user.id);
+  const response = { ok: true };
+  if (!IS_PROD) {
+    response.devVerificationToken = verification.raw;
+  }
+  res.json(response);
 });
 
 app.post('/api/auth/login', rateLimit(20, 60_000), (req, res) => {
@@ -241,10 +295,14 @@ app.post('/api/auth/google', rateLimit(15, 60_000), async (req, res) => {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     db.prepare(
-      `INSERT INTO users (id, email, password_hash, auth_provider, name, created_at)
-       VALUES (?, ?, NULL, 'google', ?, ?)`
+      `INSERT INTO users (id, email, password_hash, auth_provider, email_verified, name, created_at)
+       VALUES (?, ?, NULL, 'google', 1, ?, ?)`
     ).run(id, verifiedEmail, verifiedName, now);
     userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  } else if (userRow.auth_provider === 'email' && !userRow.email_verified) {
+    return res.status(409).json({
+      error: 'An unverified email account already exists for this address. Please verify your email or sign in with your password first.',
+    });
   }
   createSession(res, userRow.id);
   res.json({ user: sanitizeUser(userRow) });

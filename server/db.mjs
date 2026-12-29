@@ -141,6 +141,18 @@ db.exec(`
   );
 `);
 
+// Safe incremental schema migrations for existing databases
+const userCols = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+if (!userCols.has('email_verified')) {
+  db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0');
+}
+if (!userCols.has('verification_token_hash')) {
+  db.exec('ALTER TABLE users ADD COLUMN verification_token_hash TEXT');
+}
+if (!userCols.has('verification_expires_at')) {
+  db.exec('ALTER TABLE users ADD COLUMN verification_expires_at TEXT');
+}
+
 // Seed starter anonymous forum posts if empty
 const postCount = db.prepare('SELECT COUNT(*) as count FROM forum_posts').get().count;
 if (postCount === 0) {

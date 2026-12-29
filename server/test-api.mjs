@@ -29,7 +29,29 @@ async function run() {
     body: JSON.stringify({ email: `usera_${ts}@test.ac.in`, password: 'password123', name: 'Aarav' }),
   });
   assert.equal(regA.status, 201);
+  const regAJson = await regA.json();
+  assert.equal(regAJson.user.emailVerified, false, 'New email account must start unverified');
   const cookieA = getCookieHeader(regA);
+
+  // Google login must not auto-link to an unverified email account
+  const blockedGoogle = await fetch(`${BASE}/api/auth/google`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `usera_${ts}@test.ac.in`, name: 'Aarav' }),
+  });
+  assert.equal(blockedGoogle.status, 409, 'Google login must not auto-link to an unverified account');
+
+  // Verify email token succeeds and marks account verified
+  if (regAJson.devVerificationToken) {
+    const verifyRes = await fetch(`${BASE}/api/auth/verify-email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: regAJson.devVerificationToken }),
+    });
+    assert.equal(verifyRes.status, 200);
+    const verifyJson = await verifyRes.json();
+    assert.equal(verifyJson.user.emailVerified, true, 'Email verification must set emailVerified to true');
+  }
 
   const regB = await fetch(`${BASE}/api/auth/register`, {
     method: 'POST',

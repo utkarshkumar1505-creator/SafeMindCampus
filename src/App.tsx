@@ -15,6 +15,7 @@ import { ChatHistoryPage } from './pages/ChatHistoryPage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { AdminPage } from './pages/AdminPage';
 import { FeedbackPage } from './pages/FeedbackPage';
+import { GuidePage } from './pages/GuidePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 function AnimatedRoutes() {
@@ -32,6 +33,7 @@ function AnimatedRoutes() {
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="/feedback" element={<FeedbackPage />} />
+        <Route path="/guides/:id" element={<GuidePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </div>

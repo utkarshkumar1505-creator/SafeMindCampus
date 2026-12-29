@@ -1,14 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, Bookmark, Sparkles, ArrowRight, Search } from 'lucide-react';
-import { DAILY_WELLNESS_TIPS, RESOURCE_GUIDES, ResourceGuide } from '../data/content';
+import { DAILY_WELLNESS_TIPS, RESOURCE_GUIDES } from '../data/content';
 import { RevealCard } from './RevealCard';
-import { Modal } from './Modal';
 import { useApp } from '../context/AppContext';
 
 export function ResourcesSection() {
   const { user, notify } = useApp();
-  const [selectedGuide, setSelectedGuide] = useState<ResourceGuide | null>(null);
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [tipIndex, setTipIndex] = useState(0);
   const [filterCat, setFilterCat] = useState<string>('All');
@@ -192,10 +190,10 @@ export function ResourcesSection() {
                   <p style={{ color: 'var(--text-secondary)', fontSize: '0.94rem', marginBottom: 16 }}>{guide.summary}</p>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{guide.readTime}</span>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedGuide(guide)}>
+                    <Link to={`/guides/${guide.id}`} className="btn btn-secondary btn-sm">
                       Read guide
                       <ArrowRight size={14} />
-                    </button>
+                    </Link>
                   </div>
                 </RevealCard>
               );
@@ -203,43 +201,6 @@ export function ResourcesSection() {
           </div>
         )}
       </div>
-
-      <Modal
-        open={Boolean(selectedGuide)}
-        onClose={() => setSelectedGuide(null)}
-        title={selectedGuide?.title || ''}
-        subtitle={selectedGuide ? `${selectedGuide.category} • ${selectedGuide.readTime}` : ''}
-      >
-        {selectedGuide && (
-          <div>
-            {selectedGuide.sections.map((sec) => (
-              <div key={sec.heading} style={{ marginBottom: 18 }}>
-                <h3 style={{ fontSize: '1.08rem', marginBottom: 8 }}>{sec.heading}</h3>
-                <ul style={{ margin: 0, paddingLeft: 18, color: 'var(--text-secondary)' }}>
-                  {sec.points.map((pt) => (
-                    <li key={pt} style={{ marginBottom: 6 }}>
-                      {pt}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 18 }}>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleSave(selectedGuide.id)}>
-                <Bookmark
-                  size={15}
-                  fill={savedIds.includes(selectedGuide.id) ? 'var(--accent-primary)' : 'none'}
-                  color="var(--accent-primary)"
-                />
-                {savedIds.includes(selectedGuide.id) ? 'Saved' : 'Save guide'}
-              </button>
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => setSelectedGuide(null)}>
-                Done reading
-              </button>
-            </div>
-          </div>
-        )}
-      </Modal>
     </section>
   );
 }

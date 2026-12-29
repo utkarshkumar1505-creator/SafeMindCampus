@@ -680,3 +680,23 @@ select {
   outline: 2px solid #ffffff;
   outline-offset: 2px;
 }
+
+/* Clean print / Save PDF styling for full guides */
+@media print {
+  header,
+  footer,
+  .guide-toc,
+  .no-print,
+  .aurora-ambient,
+  .skip-link,
+  .toast-container {
+    display: none !important;
+  }
+  .guide-layout {
+    display: block !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+}

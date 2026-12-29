@@ -700,3 +700,228 @@ select {
     color: #111111 !important;
   }
 }
+
+/* Book / PDF Sheet Mode Styling */
+.book-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.book-page {
+  background: var(--bg-surface-solid);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  box-shadow: 0 18px 42px rgba(24, 38, 33, 0.09), 0 2px 6px rgba(24, 38, 33, 0.05);
+  min-height: 680px;
+  padding: 36px clamp(26px, 6vw, 64px) 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+}
+
+.book-page-body {
+  flex: 1;
+  padding: 24px 0 32px;
+}
+
+.book-cover {
+  background: linear-gradient(155deg, var(--bg-surface-solid) 0%, var(--accent-primary-soft) 100%);
+  border-left: 10px solid var(--accent-primary);
+}
+
+.book-cover-inner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 24px 0;
+}
+
+.book-eyebrow {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.book-chapter-label {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--accent-primary);
+  margin-bottom: 22px;
+}
+
+.book-ornament {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 240px;
+  margin-bottom: 26px;
+}
+
+.book-ornament span {
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.book-cover-title {
+  font-size: clamp(2rem, 4.4vw, 3rem);
+  line-height: 1.15;
+  max-width: 620px;
+  margin: 0 0 16px;
+}
+
+.book-cover-summary {
+  font-size: 1.08rem;
+  line-height: 1.65;
+  color: var(--text-secondary);
+  max-width: 520px;
+  margin: 0 0 24px;
+}
+
+.book-cover-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-bottom: 32px;
+}
+
+.book-cover-toc {
+  width: 100%;
+  max-width: 480px;
+  text-align: left;
+  padding: 18px 22px;
+  border-radius: 12px;
+  background: var(--bg-surface-solid);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 28px;
+}
+
+.book-toc-heading {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.book-cover-toc ol {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 0.92rem;
+}
+
+.book-cover-toc li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-secondary);
+}
+
+.book-cover-toc li a {
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.book-cover-toc li a:hover {
+  color: var(--accent-primary);
+}
+
+.book-cover-footer {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.book-running-header,
+.book-running-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.book-running-header {
+  text-transform: uppercase;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.book-running-footer {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.book-dropcap {
+  font-size: 1.08rem;
+  line-height: 1.82;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.book-dropcap::first-letter {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 3.1rem;
+  font-weight: 600;
+  float: left;
+  line-height: 0.88;
+  padding-right: 10px;
+  padding-top: 4px;
+  color: var(--accent-primary);
+}
+
+.book-lined-notes {
+  height: 76px;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent,
+    transparent 24px,
+    var(--border-subtle) 24px,
+    var(--border-subtle) 25px
+  );
+  border-radius: 4px;
+}
+
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+@media print {
+  .book-stack {
+    gap: 0 !important;
+  }
+  .book-page {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    min-height: 265mm !important;
+    padding: 14mm 16mm !important;
+    page-break-after: always;
+    break-after: page;
+  }
+  .book-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+  .book-cover {
+    background: #f3f7f4 !important;
+    border-left: 8px solid #3b7a68 !important;
+  }
+}

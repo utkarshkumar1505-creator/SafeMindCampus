@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { db } from './db.mjs';
+import { db, DB_PATH } from './db.mjs';
 import { generateSageReply, generateAutoTitle, detectCrisis } from './sage.mjs';
 import { encryptField, decryptField, hashEmail, isEncryptionEnabled } from './crypto.mjs';
 
@@ -967,6 +967,11 @@ app.get('/api/health', (_req, res) => {
       ok: true,
       status: 'healthy',
       encryptionAtRest: isEncryptionEnabled(),
+      storage: {
+        driver: 'sqlite',
+        customPathConfigured: Boolean(process.env.DATABASE_PATH),
+        path: process.env.DATABASE_PATH ? DB_PATH : 'local-default',
+      },
       timestamp: new Date().toISOString(),
     });
   } catch {

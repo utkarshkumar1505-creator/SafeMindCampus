@@ -49,6 +49,7 @@ export function Footer() {
               <Link to="/journal">Private Journal</Link>
               <Link to="/mood">Mood Tracker</Link>
               <Link to="/profile">Your Profile</Link>
+              <Link to="/feedback">Feedback & Support</Link>
               <Link to="/privacy">Privacy & Data Protection</Link>
             </div>
           </div>

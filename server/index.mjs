@@ -1044,6 +1044,70 @@ app.post('/api/saved-resources/toggle', requireAuth, (req, res) => {
   res.json({ saved: true });
 });
 
+// --- FEEDBACK & SUPPORT FORM ---
+const ALLOWED_FEEDBACK_CATEGORIES = new Set(['feedback', 'problem', 'support']);
+const ALLOWED_FEEDBACK_STATUSES = new Set(['new', 'read', 'resolved']);
+
+app.post('/api/feedback', rateLimit(8, 60_000, 'feedback-submit'), (req, res) => {
+  const { name = '', email = '', college = '', category, message, website = '' } = req.body || {};
+
+  // Honeypot spam protection: real users never fill this hidden field
+  if (typeof website === 'string' && website.trim().length > 0) {
+    return res.status(201).json({ ok: true, id: null, crisisDetected: false });
+  }
+
+  const safeName = optionalString(name, 100);
+  const safeEmail = optionalString(email, 254);
+  const safeCollege = optionalString(college, 150);
+
+  if (safeName === null || safeEmail === null || safeCollege === null) {
+    return res.status(400).json({ error: 'Name, email, and college must be text strings.' });
+  }
+  if (safeEmail && !isValidEmail(safeEmail)) {
+    return res.status(400).json({ error: 'Please enter a valid email address or leave it blank.' });
+  }
+  if (typeof category !== 'string' || !ALLOWED_FEEDBACK_CATEGORIES.has(category)) {
+    return res.status(400).json({ error: 'Please choose feedback, problem, or support.' });
+  }
+  if (!isStringInRange(message, 10, 4000)) {
+    return res.status(400).json({ error: 'Please write a message between 10 and 4000 characters.' });
+  }
+
+  const cleanMessage = message.trim();
+  const crisisDetected = detectCrisis(cleanMessage);
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+
+  db.prepare(
+    `INSERT INTO feedback_submissions (id, name, email, college, category, message, crisis_flag, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'new', ?)`
+  ).run(
+    id,
+    encryptField(safeName),
+    encryptField(safeEmail.toLowerCase()),
+    encryptField(safeCollege),
+    category,
+    encryptField(cleanMessage),
+    crisisDetected ? 1 : 0,
+    now
+  );
+
+  res.status(201).json({
+    ok: true,
+    id,
+    crisisDetected,
+    helplines: crisisDetected
+      ? [
+          { name: 'Tele-MANAS (Govt. of India)', number: '14416 or 1800-891-4416', hours: '24/7 • Toll-free' },
+          { name: 'Emergency', number: '112', hours: '24/7' },
+          { name: 'Vandrevala Foundation', number: '9999 666 555', hours: '24/7' },
+          { name: 'AASRA', number: '+91 98204 66726', hours: '24/7' },
+          { name: 'iCALL', number: '9152987821', hours: 'Mon–Sat, 8 AM – 10 PM' },
+        ]
+      : undefined,
+  });
+});
+
 // --- ADMIN DASHBOARD (Protected) ---
 app.get('/api/admin/overview', requireAdmin, (_req, res) => {
   const therapyIntakes = db
@@ -1079,14 +1143,47 @@ app.get('/api/admin/overview', requireAdmin, (_req, res) => {
     )
     .all();
 
+  const feedbackSubmissions = db
+    .prepare(
+      'SELECT id, name, email, college, category, message, crisis_flag as crisisFlag, status, created_at as createdAt FROM feedback_submissions ORDER BY created_at DESC LIMIT 200'
+    )
+    .all()
+    .map((f) => ({
+      ...f,
+      name: decryptField(f.name),
+      email: decryptField(f.email),
+      college: decryptField(f.college),
+      message: decryptField(f.message),
+      crisisFlag: Boolean(f.crisisFlag),
+    }));
+
   const totals = {
     users: db.prepare('SELECT COUNT(*) as c FROM users').get().c,
     therapyIntakes: db.prepare('SELECT COUNT(*) as c FROM therapy_intakes').get().c,
     volunteerApplications: db.prepare('SELECT COUNT(*) as c FROM volunteer_applications').get().c,
     forumReports: db.prepare('SELECT COUNT(*) as c FROM forum_reports').get().c,
+    feedbackSubmissions: db.prepare('SELECT COUNT(*) as c FROM feedback_submissions').get().c,
   };
 
-  res.json({ totals, therapyIntakes, volunteerApplications, forumReports });
+  res.json({ totals, therapyIntakes, volunteerApplications, forumReports, feedbackSubmissions });
+});
+
+app.patch('/api/admin/feedback/:id', requireAdmin, (req, res) => {
+  const { status } = req.body || {};
+  if (typeof status !== 'string' || !ALLOWED_FEEDBACK_STATUSES.has(status)) {
+    return res.status(400).json({ error: 'Status must be new, read, or resolved.' });
+  }
+  const result = db
+    .prepare('UPDATE feedback_submissions SET status = ? WHERE id = ?')
+    .run(status, req.params.id);
+  if (result.changes === 0) return res.status(404).json({ error: 'Feedback submission not found.' });
+  res.json({ ok: true, status });
+});
+
+app.delete('/api/admin/feedback/:id', requireAdmin, (req, res) => {
+  const result = db.prepare('DELETE FROM feedback_submissions WHERE id = ?').run(req.params.id);
+  if (result.changes === 0) return res.status(404).json({ error: 'Feedback submission not found.' });
+  res.json({ ok: true });
 });
 
 app.delete('/api/admin/reports/:id', requireAdmin, (req, res) => {

@@ -141,6 +141,18 @@ db.exec(`
     created_at TEXT NOT NULL,
     FOREIGN KEY (post_id) REFERENCES forum_posts(id) ON DELETE CASCADE
   );
+
+  CREATE TABLE IF NOT EXISTS feedback_submissions (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    college TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL,
+    message TEXT NOT NULL,
+    crisis_flag INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'new',
+    created_at TEXT NOT NULL
+  );
 `);
 
 // Safe incremental schema migrations for existing databases

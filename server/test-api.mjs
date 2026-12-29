@@ -260,6 +260,57 @@ async function run() {
   assert.equal(loginBNew.status, 200);
   const cookieBFinal = getCookieHeader(loginBNew);
 
+  // 6d. Feedback & support form validation, honeypot, crisis detection, and admin-only access
+  const badFbCat = await fetch(`${BASE}/api/feedback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ category: 'invalid', message: 'Valid message length here.' }),
+  });
+  assert.equal(badFbCat.status, 400, 'Invalid feedback category must be rejected');
+
+  const shortFb = await fetch(`${BASE}/api/feedback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ category: 'feedback', message: 'Too short' }),
+  });
+  assert.equal(shortFb.status, 400, 'Too-short feedback message must be rejected');
+
+  const spamFb = await fetch(`${BASE}/api/feedback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ category: 'feedback', message: 'Spam message from bot', website: 'http://spam.example' }),
+  });
+  assert.equal(spamFb.status, 201);
+  const spamFbJson = await spamFb.json();
+  assert.equal(spamFbJson.id, null, 'Honeypot-flagged submission must not be stored');
+
+  const crisisFb = await fetch(`${BASE}/api/feedback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Anon',
+      email: `fb_${ts}@test.ac.in`,
+      college: 'Test University',
+      category: 'support',
+      message: 'I feel hopeless and i wanna die tonight',
+    }),
+  });
+  assert.equal(crisisFb.status, 201);
+  const crisisFbJson = await crisisFb.json();
+  assert.equal(crisisFbJson.crisisDetected, true, 'Feedback crisis detection must flag distressing message');
+  assert.ok(
+    crisisFbJson.helplines?.some((h) => h.number.includes('14416')) &&
+      crisisFbJson.helplines?.some((h) => h.number.includes('112')),
+    'Crisis feedback response must include Tele-MANAS (14416) and 112'
+  );
+
+  const nonAdminPatchFb = await fetch(`${BASE}/api/admin/feedback/${crisisFbJson.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Cookie: cookieBFinal },
+    body: JSON.stringify({ status: 'read' }),
+  });
+  assert.equal(nonAdminPatchFb.status, 403, 'Non-admin must not modify feedback status');
+
   const delB = await fetch(`${BASE}/api/account`, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json', Cookie: cookieBFinal },

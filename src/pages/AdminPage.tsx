@@ -8,7 +8,19 @@ interface AdminOverview {
     therapyIntakes: number;
     volunteerApplications: number;
     forumReports: number;
+    feedbackSubmissions: number;
   };
+  feedbackSubmissions: {
+    id: string;
+    name: string;
+    email: string;
+    college: string;
+    category: string;
+    message: string;
+    crisisFlag: boolean;
+    status: 'new' | 'read' | 'resolved';
+    createdAt: string;
+  }[];
   therapyIntakes: {
     id: string;
     name: string;
@@ -80,6 +92,19 @@ export function AdminPage() {
     const res = await fetch(`/api/admin/forum/${postId}`, { method: 'DELETE', credentials: 'include' });
     if (res.ok) {
       notify('Forum post deleted.');
+      load();
+    }
+  };
+
+  const updateFeedbackStatus = async (id: string, status: 'new' | 'read' | 'resolved') => {
+    const res = await fetch(`/api/admin/feedback/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      notify(`Feedback marked as ${status}.`);
       load();
     }
   };
@@ -158,6 +183,55 @@ export function AdminPage() {
               </div>
             </div>
           </div>
+
+          <section className="card" style={{ marginBottom: 24 }}>
+            <h2 style={{ fontSize: '1.25rem', marginBottom: 14 }}>
+              Feedback & Support ({data.feedbackSubmissions.length})
+            </h2>
+            {data.feedbackSubmissions.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)', margin: 0 }}>No feedback submissions yet.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {data.feedbackSubmissions.map((f) => (
+                  <div
+                    key={f.id}
+                    style={{
+                      padding: 12,
+                      borderRadius: 12,
+                      background: 'var(--bg-surface-muted)',
+                      border: f.crisisFlag ? '1px solid var(--accent-urgent)' : 'none',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
+                      <div>
+                        <strong>{f.category}</strong>
+                        {f.crisisFlag && (
+                          <span style={{ marginLeft: 8, fontSize: '0.78rem', color: 'var(--accent-urgent)', fontWeight: 700 }}>
+                            Crisis keyword flagged
+                          </span>
+                        )}
+                        <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                          {f.name || 'Anonymous'}{f.email ? ` (${f.email})` : ''}{f.college ? ` • ${f.college}` : ''}
+                        </div>
+                      </div>
+                      <select
+                        aria-label={`Status for feedback ${f.id}`}
+                        className="select"
+                        style={{ width: 'auto', padding: '4px 10px', fontSize: '0.85rem' }}
+                        value={f.status}
+                        onChange={(e) => updateFeedbackStatus(f.id, e.target.value as 'new' | 'read' | 'resolved')}
+                      >
+                        <option value="new">new</option>
+                        <option value="read">read</option>
+                        <option value="resolved">resolved</option>
+                      </select>
+                    </div>
+                    <div style={{ fontSize: '0.92rem', color: 'var(--text-secondary)', whiteSpace: 'pre-wrap' }}>{f.message}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
 
           <section className="card" style={{ marginBottom: 24 }}>
             <h2 style={{ fontSize: '1.25rem', marginBottom: 14 }}>Forum Reports ({data.forumReports.length})</h2>

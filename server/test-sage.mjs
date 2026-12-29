@@ -31,9 +31,11 @@ async function runTests() {
     history: [],
     profile: { name: 'Ananya' },
   });
-  for (const num of ['14416', '1800-891-4416', '1800-599-0019', '9999 666 555', '+91 98204 66726', '9152987821', '112']) {
+  for (const num of ['14416', '1800-891-4416', '9999 666 555', '+91 98204 66726', '9152987821', '112']) {
     assert.ok(crisisReply.includes(num), `Missing crisis number ${num}`);
   }
+  assert.ok(!crisisReply.includes('1800-599-0019'), 'KIRAN number must be removed');
+  assert.ok(!/KIRAN/i.test(crisisReply), 'KIRAN reference must be removed');
   assert.ok(/safe right now/i.test(crisisReply), 'Should ask if user is safe right now');
 
   // 2. Medical / legal / financial boundary

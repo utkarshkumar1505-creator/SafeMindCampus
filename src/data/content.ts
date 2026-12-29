@@ -13,12 +13,6 @@ export const INDIAN_HELPLINES: Helpline[] = [
     note: 'National tele-mental health service in 20+ languages.',
   },
   {
-    name: 'KIRAN (Ministry of Social Justice)',
-    number: '1800-599-0019',
-    hours: '24/7 • Toll-free',
-    note: 'Early screening, first-aid, and crisis psychological support.',
-  },
-  {
     name: 'Vandrevala Foundation',
     number: '9999 666 555',
     hours: '24/7 • Call & WhatsApp',

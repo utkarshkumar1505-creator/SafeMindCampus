@@ -105,7 +105,6 @@ npm run backup
 ## Indian Crisis Helplines
 
 - **Tele-MANAS (Govt. of India):** `14416` or `1800-891-4416` (24/7, toll-free)
-- **KIRAN:** `1800-599-0019` (24/7, toll-free)
 - **Vandrevala Foundation:** `9999 666 555` (24/7)
 - **AASRA:** `+91 98204 66726` (24/7)
 - **iCALL:** `9152987821` (Mon–Sat, 8 AM – 10 PM)

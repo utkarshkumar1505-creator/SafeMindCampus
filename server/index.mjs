@@ -31,7 +31,7 @@ app.use((_req, res, next) => {
   }
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self';"
+    "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com;"
   );
   next();
 });
@@ -305,42 +305,40 @@ app.post('/api/auth/login', rateLimit(20, 60_000), (req, res) => {
   res.json({ user: sanitizeUser(userRow) });
 });
 
+app.get('/api/config', (_req, res) => {
+  res.json({
+    googleClientId: process.env.GOOGLE_CLIENT_ID || null,
+  });
+});
+
 app.post('/api/auth/google', rateLimit(15, 60_000), async (req, res) => {
-  const { idToken, email, name } = req.body || {};
+  const { idToken } = req.body || {};
+  if (!process.env.GOOGLE_CLIENT_ID) {
+    return res.status(403).json({
+      error: 'Google Sign-In is not configured on this server yet. Please sign in with email.',
+    });
+  }
+  if (!idToken || typeof idToken !== 'string') {
+    return res.status(400).json({ error: 'Missing Google ID token.' });
+  }
+
   let verifiedEmail = '';
   let verifiedName = '';
-
-  if (process.env.GOOGLE_CLIENT_ID) {
-    if (!idToken) {
-      return res.status(400).json({ error: 'Missing Google ID token.' });
+  try {
+    const verifyRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
+    );
+    if (!verifyRes.ok) {
+      return res.status(401).json({ error: 'Could not verify Google token.' });
     }
-    try {
-      const verifyRes = await fetch(
-        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
-      );
-      if (!verifyRes.ok) {
-        return res.status(401).json({ error: 'Could not verify Google token.' });
-      }
-      const tokenInfo = await verifyRes.json();
-      if (tokenInfo.aud !== process.env.GOOGLE_CLIENT_ID || tokenInfo.email_verified !== 'true') {
-        return res.status(401).json({ error: 'Google token audience or email verification failed.' });
-      }
-      verifiedEmail = String(tokenInfo.email || '').trim().toLowerCase();
-      verifiedName = String(tokenInfo.name || '').trim();
-    } catch {
-      return res.status(502).json({ error: 'Google verification service unavailable.' });
+    const tokenInfo = await verifyRes.json();
+    if (tokenInfo.aud !== process.env.GOOGLE_CLIENT_ID || tokenInfo.email_verified !== 'true') {
+      return res.status(401).json({ error: 'Google token audience or email verification failed.' });
     }
-  } else {
-    if (IS_PROD) {
-      return res.status(403).json({
-        error: 'Google Sign-In requires GOOGLE_CLIENT_ID in production. Please sign in with email.',
-      });
-    }
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return res.status(400).json({ error: 'Invalid Google account selected.' });
-    }
-    verifiedEmail = email.trim().toLowerCase();
-    verifiedName = (name || '').trim();
+    verifiedEmail = String(tokenInfo.email || '').trim().toLowerCase();
+    verifiedName = String(tokenInfo.name || '').trim().slice(0, 100);
+  } catch {
+    return res.status(502).json({ error: 'Google verification service unavailable.' });
   }
 
   let userRow = findUserByEmail(verifiedEmail);

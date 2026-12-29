@@ -59,13 +59,18 @@ async function run() {
   assert.equal(regAJson.user.emailVerified, false, 'New email account must start unverified');
   const cookieA = getCookieHeader(regA);
 
-  // Google login must not auto-link to an unverified email account
+  // Google sign-in endpoint must not accept mock email-only payloads
+  const configRes = await fetch(`${BASE}/api/config`);
+  assert.equal(configRes.status, 200);
   const blockedGoogle = await fetch(`${BASE}/api/auth/google`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: `usera_${ts}@test.ac.in`, name: 'Aarav' }),
   });
-  assert.equal(blockedGoogle.status, 409, 'Google login must not auto-link to an unverified account');
+  assert.ok(
+    blockedGoogle.status === 400 || blockedGoogle.status === 403 || blockedGoogle.status === 409,
+    'Google login must reject mock payloads without a verified ID token'
+  );
 
   // Verify email token succeeds and marks account verified
   if (regAJson.devVerificationToken) {

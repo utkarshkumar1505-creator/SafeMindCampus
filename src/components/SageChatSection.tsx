@@ -346,6 +346,9 @@ export function SageChatSection({ initialConvId }: { initialConvId?: string | nu
             A warm, confidential space to talk through exams, homesickness, burnout, or whatever feels heavy tonight.{' '}
             {user ? 'Your chats are saved privately to your account.' : 'Guest chats are saved in your browser.'}
           </p>
+          <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginTop: 6 }}>
+            AI disclosure: When AI mode is enabled on the server, messages you send to Sage may be processed by Google Gemini to generate replies. Please avoid sharing real names, phone numbers, or other sensitive personal identifiers.
+          </p>
         </div>
 
         {/* Collapsible Helpline Strip */}

@@ -23,7 +23,7 @@ export function PrivacyPage() {
             1. What stays private to you
           </h2>
           <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-            Your profile details, Sage chat history, private journal entries, mood check-ins, and saved resource guides are strictly isolated to your account. No college administrator, parent, or other student can view them.
+            Your profile details, Sage chat history, private journal entries, mood check-ins, and saved resource guides are strictly isolated to your account. No college administrator, parent, or other student can view them. When the server has a Gemini API key configured, messages sent to Sage may be sent to <strong>Google Gemini</strong> to generate responses—please avoid sharing real names, phone numbers, or sensitive identifiers in chat.
           </p>
         </section>
 
@@ -43,7 +43,7 @@ export function PrivacyPage() {
             3. Your Data Rights (Export & Erasure)
           </h2>
           <p style={{ color: 'var(--text-secondary)', marginTop: 0 }}>
-            Signed-in students can download a full JSON copy of all personal data or permanently delete their account and all associated records at any time from their{' '}
+            Signed-in students can download a full JSON copy of their personal data (including profile, chats, journal entries, mood check-ins, saved guides, therapy interest requests, and authored forum posts/replies) or permanently delete their account and all associated records at any time from their{' '}
             <Link to="/profile" style={{ color: 'var(--accent-primary)', fontWeight: 600 }}>
               Profile page
             </Link>.

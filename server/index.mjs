@@ -169,14 +169,47 @@ function createEmailVerificationToken() {
   return { raw, hash, expiresAt };
 }
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function isValidEmail(value) {
+  return typeof value === 'string' && value.trim().length <= 254 && EMAIL_REGEX.test(value.trim());
+}
+
+function validatePassword(value) {
+  if (typeof value !== 'string') return 'Password must be a text string.';
+  if (value.length < 8) return 'Password must be at least 8 characters.';
+  if (value.length > 128) return 'Password must be 128 characters or fewer.';
+  if (!/[a-zA-Z]/.test(value) || !/[0-9]/.test(value)) {
+    return 'Password must include at least one letter and one number.';
+  }
+  return null;
+}
+
+function isStringInRange(value, min, max) {
+  if (typeof value !== 'string') return false;
+  const len = value.trim().length;
+  return len >= min && len <= max;
+}
+
+function optionalString(value, max) {
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string') return null;
+  return value.trim().slice(0, max);
+}
+
 // --- AUTH ROUTES ---
 app.post('/api/auth/register', rateLimit(15, 60_000), (req, res) => {
-  const { email, password, name } = req.body || {};
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  const { email, password, name = '' } = req.body || {};
+  if (!isValidEmail(email)) {
     return res.status(400).json({ error: 'Please enter a valid email address.' });
   }
-  if (!password || String(password).length < 6) {
-    return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+  const passwordError = validatePassword(password);
+  if (passwordError) {
+    return res.status(400).json({ error: passwordError });
+  }
+  const safeName = optionalString(name, 100);
+  if (safeName === null) {
+    return res.status(400).json({ error: 'Name must be a text string.' });
   }
   const normalizedEmail = email.trim().toLowerCase();
   const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(normalizedEmail);
@@ -190,7 +223,7 @@ app.post('/api/auth/register', rateLimit(15, 60_000), (req, res) => {
   db.prepare(
     `INSERT INTO users (id, email, password_hash, auth_provider, email_verified, verification_token_hash, verification_expires_at, name, created_at)
      VALUES (?, ?, ?, 'email', 0, ?, ?, ?, ?)`
-  ).run(id, normalizedEmail, hashPassword(password), verification.hash, verification.expiresAt, (name || '').trim(), now);
+  ).run(id, normalizedEmail, hashPassword(password), verification.hash, verification.expiresAt, safeName, now);
 
   createSession(res, id);
   const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
@@ -240,7 +273,7 @@ app.post('/api/auth/resend-verification', requireAuth, rateLimit(5, 60_000), (re
 
 app.post('/api/auth/login', rateLimit(20, 60_000), (req, res) => {
   const { email, password } = req.body || {};
-  if (!email || !password) {
+  if (!isValidEmail(email) || typeof password !== 'string' || password.length === 0 || password.length > 128) {
     return res.status(400).json({ error: 'Email and password are required.' });
   }
   const normalizedEmail = email.trim().toLowerCase();
@@ -483,11 +516,18 @@ app.get('/api/conversations/:id/messages', requireAuth, (req, res) => {
 // --- SAGE STREAMING CHAT ---
 app.post('/api/chat/stream', rateLimit(30, 60_000), async (req, res) => {
   const { message, history = [], conversationId = null, mood = '' } = req.body || {};
-  if (!message || !String(message).trim()) {
-    return res.status(400).json({ error: 'Message cannot be empty.' });
+  if (!isStringInRange(message, 1, 4000)) {
+    return res.status(400).json({ error: 'Message must be between 1 and 4000 characters.' });
+  }
+  if (!Array.isArray(history) || history.length > 60) {
+    return res.status(400).json({ error: 'Invalid conversation history.' });
+  }
+  const safeMood = optionalString(mood, 40);
+  if (safeMood === null || (conversationId !== null && typeof conversationId !== 'string')) {
+    return res.status(400).json({ error: 'Invalid chat parameters.' });
   }
 
-  const userText = String(message).trim();
+  const userText = message.trim();
   let activeConvId = conversationId;
   let autoTitle = null;
 
@@ -578,13 +618,13 @@ app.post('/api/chat/stream', rateLimit(30, 60_000), async (req, res) => {
 // --- THERAPY INTAKE ---
 app.post('/api/therapy-intake', rateLimit(10, 60_000), (req, res) => {
   const { name, email, concerns, preferredSpecialisation, availability, urgency } = req.body || {};
-  if (!name?.trim() || !email?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (!isStringInRange(name, 1, 100) || !isValidEmail(email)) {
     return res.status(400).json({ error: 'Please provide a valid name and email address.' });
   }
-  if (!concerns?.trim() || concerns.trim().length < 10) {
-    return res.status(400).json({ error: 'Please share a few words about what you are going through (at least 10 characters).' });
+  if (!isStringInRange(concerns, 10, 2000)) {
+    return res.status(400).json({ error: 'Please share between 10 and 2000 characters about what you are going through.' });
   }
-  if (!preferredSpecialisation || !availability || !urgency) {
+  if (!isStringInRange(preferredSpecialisation, 1, 100) || !isStringInRange(availability, 1, 100) || !isStringInRange(urgency, 1, 50)) {
     return res.status(400).json({ error: 'Please select specialisation, availability, and urgency.' });
   }
 
@@ -648,13 +688,18 @@ app.get('/api/forum', (req, res) => {
 });
 
 app.post('/api/forum', rateLimit(15, 60_000), (req, res) => {
-  const { title, category, body } = req.body || {};
-  if (!title?.trim() || title.trim().length < 4) {
-    return res.status(400).json({ error: 'Please write a short topic title (at least 4 characters).' });
+  const { title, category = 'General', body } = req.body || {};
+  if (!isStringInRange(title, 4, 160)) {
+    return res.status(400).json({ error: 'Please write a topic title between 4 and 160 characters.' });
   }
-  if (!body?.trim() || body.trim().length < 8) {
-    return res.status(400).json({ error: 'Please share a bit more in your post (at least 8 characters).' });
+  if (!isStringInRange(body, 8, 3000)) {
+    return res.status(400).json({ error: 'Please share between 8 and 3000 characters in your post.' });
   }
+  const safeCategoryRaw = optionalString(category, 40);
+  if (safeCategoryRaw === null) {
+    return res.status(400).json({ error: 'Category must be a text string.' });
+  }
+  const safeCategory = safeCategoryRaw || 'General';
   const guestToken = getOrCreateGuestToken(req, res);
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
@@ -667,7 +712,7 @@ app.post('/api/forum', rateLimit(15, 60_000), (req, res) => {
     req.user?.id || null,
     guestToken,
     title.trim().slice(0, 160),
-    String(category || 'General').slice(0, 40),
+    safeCategory,
     body.trim().slice(0, 3000),
     now
   );
@@ -677,7 +722,7 @@ app.post('/api/forum', rateLimit(15, 60_000), (req, res) => {
     post: {
       id,
       title: title.trim().slice(0, 160),
-      category: String(category || 'General').slice(0, 40),
+      category: safeCategory,
       body: body.trim().slice(0, 3000),
       createdAt: now,
       isMine: true,
@@ -715,8 +760,8 @@ app.delete('/api/forum/:id', (req, res) => {
 
 app.post('/api/forum/:id/replies', rateLimit(20, 60_000, 'forum-replies'), (req, res) => {
   const { body } = req.body || {};
-  if (!body?.trim() || body.trim().length < 2) {
-    return res.status(400).json({ error: 'Please write a reply before posting.' });
+  if (!isStringInRange(body, 2, 2000)) {
+    return res.status(400).json({ error: 'Please write a reply between 2 and 2000 characters.' });
   }
   const post = db.prepare('SELECT id FROM forum_posts WHERE id = ?').get(req.params.id);
   if (!post) return res.status(404).json({ error: 'Topic not found.' });
@@ -757,12 +802,17 @@ app.delete('/api/forum/replies/:replyId', (req, res) => {
 
 // --- VOLUNTEER ---
 app.post('/api/volunteer', rateLimit(10, 60_000), (req, res) => {
-  const { roleType, name, email, college, experience, availability, motivation } = req.body || {};
-  if (!roleType || !name?.trim() || !email?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  const { roleType, name, email, college, experience = '', availability = '', motivation } = req.body || {};
+  if (!isStringInRange(roleType, 1, 80) || !isStringInRange(name, 1, 100) || !isValidEmail(email)) {
     return res.status(400).json({ error: 'Please provide your role, name, and a valid email.' });
   }
-  if (!college?.trim() || !motivation?.trim()) {
+  if (!isStringInRange(college, 1, 150) || !isStringInRange(motivation, 1, 2000)) {
     return res.status(400).json({ error: 'Please include your college and why you want to volunteer.' });
+  }
+  const safeExperience = optionalString(experience, 1000);
+  const safeAvailability = optionalString(availability, 200);
+  if (safeExperience === null || safeAvailability === null) {
+    return res.status(400).json({ error: 'Experience and availability must be text strings.' });
   }
 
   const id = crypto.randomUUID();
@@ -775,8 +825,8 @@ app.post('/api/volunteer', rateLimit(10, 60_000), (req, res) => {
     name.trim().slice(0, 100),
     email.trim().toLowerCase(),
     college.trim().slice(0, 150),
-    String(experience || '').trim().slice(0, 1000),
-    String(availability || '').trim().slice(0, 200),
+    safeExperience,
+    safeAvailability,
     motivation.trim().slice(0, 2000),
     new Date().toISOString()
   );
@@ -795,19 +845,24 @@ app.get('/api/journal', requireAuth, (req, res) => {
 });
 
 app.post('/api/journal', requireAuth, (req, res) => {
-  const { title, promptUsed = '', content } = req.body || {};
-  if (!content?.trim()) {
-    return res.status(400).json({ error: 'Please write something before saving.' });
+  const { title = '', promptUsed = '', content } = req.body || {};
+  if (!isStringInRange(content, 1, 10000)) {
+    return res.status(400).json({ error: 'Journal entry must be between 1 and 10000 characters.' });
+  }
+  const rawTitle = optionalString(title, 140);
+  const safePrompt = optionalString(promptUsed, 200);
+  if (rawTitle === null || safePrompt === null) {
+    return res.status(400).json({ error: 'Title and prompt must be text strings.' });
   }
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  const safeTitle = (title || '').trim().slice(0, 140) || 'Untitled reflection';
+  const safeTitle = rawTitle || 'Untitled reflection';
   db.prepare(
     'INSERT INTO journal_entries (id, user_id, title, prompt_used, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
-  ).run(id, req.user.id, safeTitle, String(promptUsed).slice(0, 200), encryptField(content.trim()), now, now);
+  ).run(id, req.user.id, safeTitle, safePrompt, encryptField(content.trim()), now, now);
 
   res.status(201).json({
-    entry: { id, title: safeTitle, promptUsed, content: content.trim(), createdAt: now, updatedAt: now },
+    entry: { id, title: safeTitle, promptUsed: safePrompt, content: content.trim(), createdAt: now, updatedAt: now },
   });
 });
 
@@ -832,17 +887,18 @@ app.get('/api/mood', requireAuth, (req, res) => {
 app.post('/api/mood', requireAuth, (req, res) => {
   const { moodScore, moodLabel, note = '' } = req.body || {};
   const score = Number(moodScore);
-  if (!Number.isFinite(score) || score < 1 || score > 5 || !moodLabel) {
-    return res.status(400).json({ error: 'Please select a mood.' });
+  const safeNote = optionalString(note, 500);
+  if (!Number.isInteger(score) || score < 1 || score > 5 || !isStringInRange(moodLabel, 1, 40) || safeNote === null) {
+    return res.status(400).json({ error: 'Please select a valid mood (1–5) and note up to 500 characters.' });
   }
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   db.prepare(
     'INSERT INTO mood_entries (id, user_id, mood_score, mood_label, note, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(id, req.user.id, score, String(moodLabel).slice(0, 40), String(note).trim().slice(0, 500), now);
+  ).run(id, req.user.id, score, moodLabel.trim(), safeNote, now);
 
   res.status(201).json({
-    entry: { id, moodScore: score, moodLabel, note: String(note).trim(), createdAt: now },
+    entry: { id, moodScore: score, moodLabel: moodLabel.trim(), note: safeNote, createdAt: now },
   });
 });
 

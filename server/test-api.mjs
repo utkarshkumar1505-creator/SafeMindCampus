@@ -21,6 +21,28 @@ async function run() {
     assert.equal(res.status, 401, `${route} must require auth`);
   }
 
+  // 2b. Reject weak passwords and invalid input types
+  const weakPw = await fetch(`${BASE}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `weak_${Date.now()}@test.ac.in`, password: 'short', name: 'Test' }),
+  });
+  assert.equal(weakPw.status, 400, 'Weak password must be rejected');
+
+  const lettersOnlyPw = await fetch(`${BASE}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `weak2_${Date.now()}@test.ac.in`, password: 'onlyletters', name: 'Test' }),
+  });
+  assert.equal(lettersOnlyPw.status, 400, 'Password without numbers must be rejected');
+
+  const nonStringEmail = await fetch(`${BASE}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: ['not-a-string'], password: 'password123', name: 'Test' }),
+  });
+  assert.equal(nonStringEmail.status, 400, 'Non-string email must be rejected');
+
   // 3. Register User A and User B
   const ts = Date.now();
   const regA = await fetch(`${BASE}/api/auth/register`, {

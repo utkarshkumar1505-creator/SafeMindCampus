@@ -36,8 +36,13 @@ export function AuthModal() {
       setError('Please enter a valid email address.');
       return;
     }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (mode === 'register') {
+      if (password.length < 8 || !/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
+        setError('Password must be at least 8 characters with at least one letter and one number.');
+        return;
+      }
+    } else if (!password) {
+      setError('Please enter your password.');
       return;
     }
     setSubmitting(true);
@@ -204,8 +209,9 @@ export function AuthModal() {
                 className="input"
                 type="password"
                 required
-                minLength={6}
-                placeholder="At least 6 characters"
+                minLength={mode === 'register' ? 8 : 1}
+                maxLength={128}
+                placeholder={mode === 'register' ? '8+ chars with a letter & number' : 'Enter your password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />

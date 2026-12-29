@@ -859,6 +859,18 @@ app.get('/api/account/export', requireAuth, rateLimit(10, 60_000), (req, res) =>
   const savedResources = db
     .prepare('SELECT resource_id as resourceId, created_at as createdAt FROM saved_resources WHERE user_id = ?')
     .all(req.user.id);
+  const therapyRequests = db
+    .prepare(
+      'SELECT id, name, email, concerns, preferred_specialisation as preferredSpecialisation, availability, urgency, created_at as createdAt FROM therapy_intakes WHERE user_id = ? ORDER BY created_at DESC'
+    )
+    .all(req.user.id)
+    .map((t) => ({ ...t, name: decryptField(t.name), email: decryptField(t.email), concerns: decryptField(t.concerns) }));
+  const forumPosts = db
+    .prepare('SELECT id, title, category, body, created_at as createdAt FROM forum_posts WHERE author_id = ? ORDER BY created_at DESC')
+    .all(req.user.id);
+  const forumReplies = db
+    .prepare('SELECT id, post_id as postId, body, created_at as createdAt FROM forum_replies WHERE author_id = ? ORDER BY created_at DESC')
+    .all(req.user.id);
 
   res.setHeader('Content-Disposition', 'attachment; filename="safemind-my-data.json"');
   res.json({
@@ -868,6 +880,9 @@ app.get('/api/account/export', requireAuth, rateLimit(10, 60_000), (req, res) =>
     journalEntries,
     moodEntries,
     savedResources,
+    therapyRequests,
+    forumPosts,
+    forumReplies,
   });
 });
 
@@ -882,7 +897,17 @@ app.delete('/api/account', requireAuth, rateLimit(5, 60_000), (req, res) => {
     }
   }
 
-  db.prepare('DELETE FROM users WHERE id = ?').run(req.user.id);
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM therapy_intakes WHERE user_id = ?').run(req.user.id);
+    db.prepare('DELETE FROM forum_replies WHERE author_id = ?').run(req.user.id);
+    db.prepare('DELETE FROM forum_posts WHERE author_id = ?').run(req.user.id);
+    db.prepare('DELETE FROM users WHERE id = ?').run(req.user.id);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
   res.clearCookie('sm_session', { path: '/' });
   res.json({ ok: true });
 });

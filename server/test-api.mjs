@@ -79,11 +79,44 @@ async function run() {
   const delPost = await fetch(`${BASE}/api/forum/${post.id}`, { method: 'DELETE', headers: { Cookie: cookieA } });
   assert.equal(delPost.status, 200);
 
+  // 5b. Create a therapy request, forum post, and reply to verify export & account deletion coverage
+  const tiRes = await fetch(`${BASE}/api/therapy-intake`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+    body: JSON.stringify({
+      name: 'Aarav',
+      email: `usera_${ts}@test.ac.in`,
+      concerns: 'Dealing with semester stress and looking for future support options.',
+      preferredSpecialisation: 'Academic stress & anxiety',
+      availability: 'Weekday evenings (6–9 PM IST)',
+      urgency: 'Within this week',
+    }),
+  });
+  assert.equal(tiRes.status, 201);
+
+  const fpRes = await fetch(`${BASE}/api/forum`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+    body: JSON.stringify({ title: 'Export delete test topic', category: 'Exams', body: 'Checking export and erasure.' }),
+  });
+  assert.equal(fpRes.status, 201);
+  const { post: fpPost } = await fpRes.json();
+
+  const frRes = await fetch(`${BASE}/api/forum/${fpPost.id}/replies`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+    body: JSON.stringify({ body: 'Self reply for deletion check.' }),
+  });
+  assert.equal(frRes.status, 201);
+
   // 6. Export & Delete Account for both test users
   const expA = await fetch(`${BASE}/api/account/export`, { headers: { Cookie: cookieA } });
   assert.equal(expA.status, 200);
   const expJson = await expA.json();
   assert.equal(expJson.journalEntries.length, 1);
+  assert.equal(expJson.therapyRequests.length, 1, 'Export must include therapy requests');
+  assert.equal(expJson.forumPosts.length, 1, 'Export must include forum posts');
+  assert.equal(expJson.forumReplies.length, 1, 'Export must include forum replies');
 
   const delA = await fetch(`${BASE}/api/account`, {
     method: 'DELETE',
@@ -91,6 +124,14 @@ async function run() {
     body: JSON.stringify({ password: 'password123' }),
   });
   assert.equal(delA.status, 200);
+
+  const afterDelForum = await fetch(`${BASE}/api/forum`, { headers: { Cookie: cookieB } });
+  const afterDelJson = await afterDelForum.json();
+  assert.equal(
+    afterDelJson.posts.some((p) => p.id === fpPost.id),
+    false,
+    'Deleting account must remove user forum posts and replies'
+  );
 
   const delB = await fetch(`${BASE}/api/account`, {
     method: 'DELETE',

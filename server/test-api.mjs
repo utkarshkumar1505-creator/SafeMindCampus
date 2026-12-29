@@ -140,6 +140,22 @@ async function run() {
   });
   assert.equal(delB.status, 200);
 
+  // 7. Rate limit enforcement for forum replies and uppercase URL bypass prevention
+  let hitReplyLimit = false;
+  for (let i = 0; i < 22; i += 1) {
+    const pathVariant = i % 2 === 0 ? '/api/forum/missing-id/replies' : '/API/FORUM/missing-id/REPLIES';
+    const r = await fetch(`${BASE}${pathVariant}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body: 'Rate limit probe' }),
+    });
+    if (r.status === 429) {
+      hitReplyLimit = true;
+      break;
+    }
+  }
+  assert.equal(hitReplyLimit, true, 'Forum replies must be rate limited even with uppercase URL variants');
+
   console.log('All production API security & isolation tests passed!');
 }
 

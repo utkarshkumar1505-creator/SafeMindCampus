@@ -42,9 +42,11 @@ setInterval(() => {
   }
 }, 5 * 60_000).unref();
 
-function rateLimit(maxRequests, windowMs) {
+function rateLimit(maxRequests, windowMs, bucketName = '') {
   return (req, res, next) => {
-    const key = `${req.ip}:${req.baseUrl}${req.path}`;
+    const normalizedPath = `${req.baseUrl}${req.path}`.toLowerCase().replace(/\/+$/, '') || '/';
+    const routeKey = bucketName ? bucketName.toLowerCase() : normalizedPath;
+    const key = `${req.ip}:${routeKey}`;
     const now = Date.now();
     const bucket = rateBuckets.get(key);
     if (!bucket || now > bucket.resetAt) {
@@ -626,7 +628,7 @@ app.post('/api/forum', rateLimit(15, 60_000), (req, res) => {
   });
 });
 
-app.post('/api/forum/:id/report', rateLimit(10, 60_000), (req, res) => {
+app.post('/api/forum/:id/report', rateLimit(10, 60_000, 'forum-report'), (req, res) => {
   const { reason = 'Needs moderator check' } = req.body || {};
   const post = db.prepare('SELECT id FROM forum_posts WHERE id = ?').get(req.params.id);
   if (!post) return res.status(404).json({ error: 'Post not found.' });
@@ -653,7 +655,7 @@ app.delete('/api/forum/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/forum/:id/replies', (req, res) => {
+app.post('/api/forum/:id/replies', rateLimit(20, 60_000, 'forum-replies'), (req, res) => {
   const { body } = req.body || {};
   if (!body?.trim() || body.trim().length < 2) {
     return res.status(400).json({ error: 'Please write a reply before posting.' });

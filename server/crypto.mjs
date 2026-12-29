@@ -14,6 +14,16 @@ export function isEncryptionEnabled() {
   return Boolean(getKey());
 }
 
+export function hashEmail(email) {
+  const normalized = String(email || '').trim().toLowerCase();
+  if (!normalized) return '';
+  const key = getKey();
+  if (key) {
+    return crypto.createHmac('sha256', key).update(normalized).digest('hex');
+  }
+  return crypto.createHash('sha256').update(normalized).digest('hex');
+}
+
 export function encryptField(plaintext) {
   if (plaintext === null || plaintext === undefined) return '';
   const text = String(plaintext);

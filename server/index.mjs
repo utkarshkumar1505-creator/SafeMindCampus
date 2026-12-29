@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db } from './db.mjs';
 import { generateSageReply, generateAutoTitle, detectCrisis } from './sage.mjs';
-import { encryptField, decryptField, isEncryptionEnabled } from './crypto.mjs';
+import { encryptField, decryptField, hashEmail, isEncryptionEnabled } from './crypto.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -79,10 +79,10 @@ function sanitizeUser(row) {
   if (!row) return null;
   return {
     id: row.id,
-    email: row.email,
+    email: decryptField(row.email),
     authProvider: row.auth_provider,
     emailVerified: Boolean(row.email_verified),
-    name: row.name,
+    name: decryptField(row.name),
     pronouns: row.pronouns,
     bio: row.bio,
     college: row.college,
@@ -197,6 +197,14 @@ function optionalString(value, max) {
   return value.trim().slice(0, max);
 }
 
+function findUserByEmail(normalizedEmail) {
+  const emailBlindIndex = hashEmail(normalizedEmail);
+  return (
+    db.prepare('SELECT * FROM users WHERE email_hash = ?').get(emailBlindIndex) ||
+    db.prepare('SELECT * FROM users WHERE email = ?').get(normalizedEmail)
+  );
+}
+
 // --- AUTH ROUTES ---
 app.post('/api/auth/register', rateLimit(15, 60_000), (req, res) => {
   const { email, password, name = '' } = req.body || {};
@@ -212,7 +220,7 @@ app.post('/api/auth/register', rateLimit(15, 60_000), (req, res) => {
     return res.status(400).json({ error: 'Name must be a text string.' });
   }
   const normalizedEmail = email.trim().toLowerCase();
-  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(normalizedEmail);
+  const existing = findUserByEmail(normalizedEmail);
   if (existing) {
     return res.status(409).json({ error: 'An account with this email already exists.' });
   }
@@ -221,9 +229,18 @@ app.post('/api/auth/register', rateLimit(15, 60_000), (req, res) => {
   const now = new Date().toISOString();
   const verification = createEmailVerificationToken();
   db.prepare(
-    `INSERT INTO users (id, email, password_hash, auth_provider, email_verified, verification_token_hash, verification_expires_at, name, created_at)
-     VALUES (?, ?, ?, 'email', 0, ?, ?, ?, ?)`
-  ).run(id, normalizedEmail, hashPassword(password), verification.hash, verification.expiresAt, safeName, now);
+    `INSERT INTO users (id, email, email_hash, password_hash, auth_provider, email_verified, verification_token_hash, verification_expires_at, name, created_at)
+     VALUES (?, ?, ?, ?, 'email', 0, ?, ?, ?, ?)`
+  ).run(
+    id,
+    encryptField(normalizedEmail),
+    hashEmail(normalizedEmail),
+    hashPassword(password),
+    verification.hash,
+    verification.expiresAt,
+    encryptField(safeName),
+    now
+  );
 
   createSession(res, id);
   const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
@@ -277,7 +294,7 @@ app.post('/api/auth/login', rateLimit(20, 60_000), (req, res) => {
     return res.status(400).json({ error: 'Email and password are required.' });
   }
   const normalizedEmail = email.trim().toLowerCase();
-  const userRow = db.prepare('SELECT * FROM users WHERE email = ?').get(normalizedEmail);
+  const userRow = findUserByEmail(normalizedEmail);
   if (!userRow || !verifyPassword(password, userRow.password_hash)) {
     return res.status(401).json({ error: 'Invalid email or password.' });
   }
@@ -323,14 +340,14 @@ app.post('/api/auth/google', rateLimit(15, 60_000), async (req, res) => {
     verifiedName = (name || '').trim();
   }
 
-  let userRow = db.prepare('SELECT * FROM users WHERE email = ?').get(verifiedEmail);
+  let userRow = findUserByEmail(verifiedEmail);
   if (!userRow) {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     db.prepare(
-      `INSERT INTO users (id, email, password_hash, auth_provider, email_verified, name, created_at)
-       VALUES (?, ?, NULL, 'google', 1, ?, ?)`
-    ).run(id, verifiedEmail, verifiedName, now);
+      `INSERT INTO users (id, email, email_hash, password_hash, auth_provider, email_verified, name, created_at)
+       VALUES (?, ?, ?, NULL, 'google', 1, ?, ?)`
+    ).run(id, encryptField(verifiedEmail), hashEmail(verifiedEmail), encryptField(verifiedName), now);
     userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
   } else if (userRow.auth_provider === 'email' && !userRow.email_verified) {
     return res.status(409).json({
@@ -398,7 +415,7 @@ app.put('/api/profile', requireAuth, (req, res) => {
       pref_anonymous = ?, pref_email_notifications = ?, pref_weekly_checkin = ?
      WHERE id = ?`
   ).run(
-    String(name).slice(0, 100),
+    encryptField(String(name).slice(0, 100)),
     String(pronouns).slice(0, 40),
     String(bio).slice(0, 500),
     String(college).slice(0, 150),
@@ -635,8 +652,8 @@ app.post('/api/therapy-intake', rateLimit(10, 60_000), (req, res) => {
   ).run(
     id,
     req.user?.id || null,
-    name.trim().slice(0, 100),
-    email.trim().toLowerCase(),
+    encryptField(name.trim().slice(0, 100)),
+    encryptField(email.trim().toLowerCase()),
     encryptField(concerns.trim().slice(0, 2000)),
     String(preferredSpecialisation).slice(0, 100),
     String(availability).slice(0, 100),
@@ -822,8 +839,8 @@ app.post('/api/volunteer', rateLimit(10, 60_000), (req, res) => {
   ).run(
     id,
     String(roleType).slice(0, 80),
-    name.trim().slice(0, 100),
-    email.trim().toLowerCase(),
+    encryptField(name.trim().slice(0, 100)),
+    encryptField(email.trim().toLowerCase()),
     college.trim().slice(0, 150),
     safeExperience,
     safeAvailability,
@@ -880,7 +897,8 @@ app.get('/api/mood', requireAuth, (req, res) => {
     .prepare(
       'SELECT id, mood_score as moodScore, mood_label as moodLabel, note, created_at as createdAt FROM mood_entries WHERE user_id = ? ORDER BY created_at DESC'
     )
-    .all(req.user.id);
+    .all(req.user.id)
+    .map((m) => ({ ...m, note: decryptField(m.note) }));
   res.json({ entries });
 });
 
@@ -895,7 +913,7 @@ app.post('/api/mood', requireAuth, (req, res) => {
   const now = new Date().toISOString();
   db.prepare(
     'INSERT INTO mood_entries (id, user_id, mood_score, mood_label, note, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(id, req.user.id, score, moodLabel.trim(), safeNote, now);
+  ).run(id, req.user.id, score, moodLabel.trim(), encryptField(safeNote), now);
 
   res.status(201).json({
     entry: { id, moodScore: score, moodLabel: moodLabel.trim(), note: safeNote, createdAt: now },
@@ -971,7 +989,8 @@ app.get('/api/account/export', requireAuth, rateLimit(10, 60_000), (req, res) =>
     .map((e) => ({ ...e, content: decryptField(e.content) }));
   const moodEntries = db
     .prepare('SELECT id, mood_score as moodScore, mood_label as moodLabel, note, created_at as createdAt FROM mood_entries WHERE user_id = ?')
-    .all(req.user.id);
+    .all(req.user.id)
+    .map((m) => ({ ...m, note: decryptField(m.note) }));
   const savedResources = db
     .prepare('SELECT resource_id as resourceId, created_at as createdAt FROM saved_resources WHERE user_id = ?')
     .all(req.user.id);

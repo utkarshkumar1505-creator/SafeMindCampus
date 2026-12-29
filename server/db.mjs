@@ -152,6 +152,10 @@ if (!userCols.has('verification_token_hash')) {
 if (!userCols.has('verification_expires_at')) {
   db.exec('ALTER TABLE users ADD COLUMN verification_expires_at TEXT');
 }
+if (!userCols.has('email_hash')) {
+  db.exec('ALTER TABLE users ADD COLUMN email_hash TEXT');
+}
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_hash ON users(email_hash)');
 
 // Seed starter anonymous forum posts if empty
 const postCount = db.prepare('SELECT COUNT(*) as count FROM forum_posts').get().count;

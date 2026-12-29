@@ -83,6 +83,17 @@ async function run() {
   assert.equal(regB.status, 201);
   const cookieB = getCookieHeader(regB);
 
+  // Verify login still works via email blind index
+  const loginA = await fetch(`${BASE}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `usera_${ts}@test.ac.in`, password: 'password123' }),
+  });
+  assert.equal(loginA.status, 200, 'Login must still work with hashed email lookup');
+  const loginAJson = await loginA.json();
+  assert.equal(loginAJson.user.email, `usera_${ts}@test.ac.in`, 'Decrypted email must match');
+  assert.equal(loginAJson.user.name, 'Aarav', 'Decrypted name must match');
+
   // 4. User A creates a private journal entry & mood; User B cannot see or delete it
   const jRes = await fetch(`${BASE}/api/journal`, {
     method: 'POST',
@@ -91,6 +102,16 @@ async function run() {
   });
   assert.equal(jRes.status, 201);
   const jData = await jRes.json();
+
+  const moodRes = await fetch(`${BASE}/api/mood`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+    body: JSON.stringify({ moodScore: 3, moodLabel: 'Steady', note: 'Private mood reflection' }),
+  });
+  assert.equal(moodRes.status, 201);
+  const moodList = await fetch(`${BASE}/api/mood`, { headers: { Cookie: cookieA } });
+  const moodJson = await moodList.json();
+  assert.equal(moodJson.entries[0].note, 'Private mood reflection', 'Mood note must decrypt cleanly on read');
 
   const bList = await fetch(`${BASE}/api/journal`, { headers: { Cookie: cookieB } });
   const bData = await bList.json();

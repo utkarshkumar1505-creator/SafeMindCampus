@@ -493,8 +493,8 @@ export function SageChatSection({ initialConvId }: { initialConvId?: string | nu
           </aside>
 
           {/* Main Chat Column */}
-          <div style={{ display: 'flex', flexDirection: 'column', height: 540 }}>
-            {/* Mood chips bar + persistent urgent help */}
+          <div style={{ display: 'flex', flexDirection: 'column', height: 560 }}>
+            {/* Animated Sage Presence Header */}
             <div
               style={{
                 padding: '10px 16px',
@@ -503,31 +503,26 @@ export function SageChatSection({ initialConvId }: { initialConvId?: string | nu
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: 10,
-                flexWrap: 'wrap',
+                background: 'var(--bg-surface)',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-muted)' }}>
-                  How are you feeling?
-                </span>
-                {MOOD_CHIPS.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setSelectedMood((prev) => (prev === m ? '' : m))}
-                    className="pill-chip"
-                    aria-pressed={selectedMood === m}
-                    style={{
-                      cursor: 'pointer',
-                      padding: '4px 12px',
-                      fontSize: '0.8rem',
-                      background: selectedMood === m ? 'var(--accent-primary)' : 'var(--bg-surface-solid)',
-                      color: selectedMood === m ? '#fff' : 'var(--text-secondary)',
-                    }}
-                  >
-                    {m}
-                  </button>
-                ))}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div
+                  className={`sage-avatar-orb ${streaming ? 'is-streaming' : ''}`}
+                  aria-hidden="true"
+                >
+                  <span className="sage-avatar-ring" />
+                  <span className="sage-avatar-core">
+                    <MessageCircleHeart size={16} />
+                  </span>
+                </div>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.94rem', lineHeight: 1.2 }}>Sage</div>
+                  <div style={{ fontSize: '0.78rem', color: streaming ? 'var(--accent-primary)' : 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span className={`sage-status-dot ${streaming ? 'is-streaming' : ''}`} aria-hidden="true" />
+                    <span>{streaming ? 'Listening & replying…' : 'Here with you • 24/7'}</span>
+                  </div>
+                </div>
               </div>
               <button
                 type="button"
@@ -539,6 +534,40 @@ export function SageChatSection({ initialConvId }: { initialConvId?: string | nu
                 <PhoneCall size={14} />
                 Urgent help (14416)
               </button>
+            </div>
+
+            {/* Mood chips bar */}
+            <div
+              style={{
+                padding: '9px 16px',
+                borderBottom: '1px solid var(--border-subtle)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                How are you feeling?
+              </span>
+              {MOOD_CHIPS.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setSelectedMood((prev) => (prev === m ? '' : m))}
+                  className="pill-chip mood-chip-anim"
+                  aria-pressed={selectedMood === m}
+                  style={{
+                    cursor: 'pointer',
+                    padding: '4px 12px',
+                    fontSize: '0.79rem',
+                    background: selectedMood === m ? 'var(--accent-primary)' : 'var(--bg-surface-solid)',
+                    color: selectedMood === m ? '#fff' : 'var(--text-secondary)',
+                  }}
+                >
+                  {m}
+                </button>
+              ))}
             </div>
 
             {/* Messages */}
@@ -554,39 +583,46 @@ export function SageChatSection({ initialConvId }: { initialConvId?: string | nu
               }}
               aria-live="polite"
             >
-              {messages.map((m) => (
-                <div
-                  key={m.id}
-                  style={{
-                    alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
-                    maxWidth: '82%',
-                    padding: '12px 16px',
-                    borderRadius: m.role === 'user' ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
-                    background: m.role === 'user' ? 'var(--accent-primary)' : 'var(--bg-surface-solid)',
-                    color: m.role === 'user' ? '#ffffff' : 'var(--text-primary)',
-                    border: m.role === 'user' ? 'none' : '1px solid var(--border-subtle)',
-                    boxShadow: 'var(--shadow-soft)',
-                    fontSize: '0.95rem',
-                  }}
-                >
-                  {m.role === 'assistant' ? (
-                    m.content ? (
-                      <SageMarkdown content={m.content} />
-                    ) : (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)' }}>
-                        <span className="listening-wave" aria-hidden="true">
-                          <span />
-                          <span />
-                          <span />
+              {messages.map((m, idx) => {
+                const isLastStreaming = streaming && idx === messages.length - 1 && m.role === 'assistant';
+                return (
+                  <div
+                    key={m.id}
+                    className={m.role === 'user' ? 'chat-msg-user' : 'chat-msg-bot'}
+                    style={{
+                      alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
+                      maxWidth: '82%',
+                      padding: '12px 16px',
+                      borderRadius: m.role === 'user' ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
+                      background: m.role === 'user' ? 'var(--accent-primary)' : 'var(--bg-surface-solid)',
+                      color: m.role === 'user' ? '#ffffff' : 'var(--text-primary)',
+                      border: m.role === 'user' ? 'none' : '1px solid var(--border-subtle)',
+                      boxShadow: 'var(--shadow-soft)',
+                      fontSize: '0.95rem',
+                    }}
+                  >
+                    {m.role === 'assistant' ? (
+                      m.content ? (
+                        <>
+                          <SageMarkdown content={m.content} />
+                          {isLastStreaming && <span className="sage-cursor" aria-hidden="true" />}
+                        </>
+                      ) : (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)' }}>
+                          <span className="listening-wave" aria-hidden="true">
+                            <span />
+                            <span />
+                            <span />
+                          </span>
+                          <span>Sage is listening…</span>
                         </span>
-                        <span>Sage is listening…</span>
-                      </span>
-                    )
-                  ) : (
-                    m.content
-                  )}
-                </div>
-              ))}
+                      )
+                    ) : (
+                      m.content
+                    )}
+                  </div>
+                );
+              })}
 
               {/* Starter prompts when conversation is fresh */}
               {messages.length <= 1 && (
@@ -596,12 +632,17 @@ export function SageChatSection({ initialConvId }: { initialConvId?: string | nu
                     Not sure where to start? Try one of these:
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                    {STARTER_PROMPTS.map((prompt) => (
+                    {STARTER_PROMPTS.map((prompt, pIdx) => (
                       <button
                         key={prompt}
                         type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ borderRadius: 14, textAlign: 'left', fontWeight: 500 }}
+                        className="btn btn-secondary btn-sm starter-prompt-anim"
+                        style={{
+                          borderRadius: 14,
+                          textAlign: 'left',
+                          fontWeight: 500,
+                          animationDelay: `${pIdx * 70}ms`,
+                        }}
                         onClick={() => sendMessage(prompt)}
                       >
                         {prompt}

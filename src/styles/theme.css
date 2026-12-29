@@ -925,3 +925,167 @@ select {
     border-left: 8px solid #3b7a68 !important;
   }
 }
+
+/* Sage Chatbot Living Animations */
+@keyframes sageBreathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.24);
+    opacity: 0.25;
+  }
+}
+
+@keyframes sageListenPulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.8;
+  }
+  70% {
+    transform: scale(1.48);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.48);
+    opacity: 0;
+  }
+}
+
+@keyframes chatMsgInUser {
+  from {
+    opacity: 0;
+    transform: translate3d(14px, 10px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes chatMsgInBot {
+  from {
+    opacity: 0;
+    transform: translate3d(-14px, 10px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sageCursorBlink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  55%,
+  100% {
+    opacity: 0.15;
+  }
+}
+
+@keyframes starterPromptRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.sage-avatar-orb {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.sage-avatar-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--accent-primary-soft);
+  border: 1.5px solid var(--accent-primary);
+  animation: sageBreathe 3.8s ease-in-out infinite;
+}
+
+.sage-avatar-orb.is-streaming .sage-avatar-ring {
+  animation: sageListenPulse 1.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.sage-avatar-core {
+  position: relative;
+  z-index: 1;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 12px rgba(59, 122, 104, 0.28);
+}
+
+.sage-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  display: inline-block;
+}
+
+.sage-status-dot.is-streaming {
+  animation: sageBreathe 1.1s ease-in-out infinite;
+}
+
+.chat-msg-user {
+  animation: chatMsgInUser 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.chat-msg-bot {
+  animation: chatMsgInBot 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sage-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 15px;
+  margin-left: 3px;
+  vertical-align: -2px;
+  border-radius: 2px;
+  background: var(--accent-primary);
+  animation: sageCursorBlink 0.9s steps(2, start) infinite;
+}
+
+.mood-chip-anim {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, color 0.2s ease;
+}
+
+.mood-chip-anim:hover {
+  transform: translateY(-1px);
+}
+
+.starter-prompt-anim {
+  opacity: 0;
+  animation: starterPromptRise 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sage-avatar-ring,
+  .sage-status-dot.is-streaming,
+  .chat-msg-user,
+  .chat-msg-bot,
+  .sage-cursor,
+  .starter-prompt-anim {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

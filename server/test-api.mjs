@@ -209,10 +209,61 @@ async function run() {
     'Deleting account must remove user forum posts and replies'
   );
 
+  // 6b. Admin dashboard authorization (401 unauthenticated, 403 non-admin)
+  const adminGuest = await fetch(`${BASE}/api/admin/overview`);
+  assert.equal(adminGuest.status, 401, 'Admin overview must require authentication');
+  const adminStudent = await fetch(`${BASE}/api/admin/overview`, { headers: { Cookie: cookieB } });
+  assert.equal(adminStudent.status, 403, 'Admin overview must deny non-admin students');
+
+  // 6c. Password reset flow (generic response + password policy + invalidates old session)
+  const forgotMissing = await fetch(`${BASE}/api/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `nonexistent_${ts}@test.ac.in` }),
+  });
+  assert.equal(forgotMissing.status, 200, 'Forgot password must not enumerate non-existent accounts');
+
+  const forgotB = await fetch(`${BASE}/api/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `userb_${ts}@test.ac.in` }),
+  });
+  assert.equal(forgotB.status, 200);
+  const forgotBJson = await forgotB.json();
+
+  let passwordB = 'password123';
+  if (forgotBJson.devResetToken) {
+    const weakReset = await fetch(`${BASE}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: forgotBJson.devResetToken, newPassword: 'short' }),
+    });
+    assert.equal(weakReset.status, 400, 'Reset password must enforce password strength');
+
+    const okReset = await fetch(`${BASE}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: forgotBJson.devResetToken, newPassword: 'NewPassword456' }),
+    });
+    assert.equal(okReset.status, 200);
+    passwordB = 'NewPassword456';
+
+    const oldSessionRes = await fetch(`${BASE}/api/journal`, { headers: { Cookie: cookieB } });
+    assert.equal(oldSessionRes.status, 401, 'Old sessions must be invalidated after password reset');
+  }
+
+  const loginBNew = await fetch(`${BASE}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `userb_${ts}@test.ac.in`, password: passwordB }),
+  });
+  assert.equal(loginBNew.status, 200);
+  const cookieBFinal = getCookieHeader(loginBNew);
+
   const delB = await fetch(`${BASE}/api/account`, {
     method: 'DELETE',
-    headers: { 'Content-Type': 'application/json', Cookie: cookieB },
-    body: JSON.stringify({ password: 'password123' }),
+    headers: { 'Content-Type': 'application/json', Cookie: cookieBFinal },
+    body: JSON.stringify({ password: passwordB }),
   });
   assert.equal(delB.status, 200);
 

@@ -78,6 +78,23 @@ function verifyPassword(password, stored) {
   return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(derived, 'hex'));
 }
 
+function getAdminEmailSet() {
+  return new Set(
+    String(process.env.ADMIN_EMAILS || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  );
+}
+
+function isAdminUser(row) {
+  if (!row) return false;
+  if (row.role === 'admin') return true;
+  if (!row.email_verified) return false;
+  const email = decryptField(row.email).trim().toLowerCase();
+  return Boolean(email && getAdminEmailSet().has(email));
+}
+
 function sanitizeUser(row) {
   if (!row) return null;
   return {
@@ -85,6 +102,7 @@ function sanitizeUser(row) {
     email: decryptField(row.email),
     authProvider: row.auth_provider,
     emailVerified: Boolean(row.email_verified),
+    isAdmin: isAdminUser(row),
     name: decryptField(row.name),
     pronouns: row.pronouns,
     bio: row.bio,
@@ -157,6 +175,16 @@ app.use((req, _res, next) => {
 function requireAuth(req, res, next) {
   if (!req.user) {
     return res.status(401).json({ error: 'Please sign in to access this private space.' });
+  }
+  next();
+}
+
+function requireAdmin(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Please sign in to continue.' });
+  }
+  if (!req.user.isAdmin) {
+    return res.status(403).json({ error: 'Admin access is required for this resource.' });
   }
   next();
 }
@@ -289,6 +317,63 @@ app.post('/api/auth/resend-verification', requireAuth, rateLimit(5, 60_000), (re
     response.devVerificationToken = verification.raw;
   }
   res.json(response);
+});
+
+app.post('/api/auth/forgot-password', rateLimit(10, 60_000, 'forgot-password'), (req, res) => {
+  const { email } = req.body || {};
+  const genericMessage = 'If an account matches that email, a password reset token has been created.';
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+  const normalizedEmail = email.trim().toLowerCase();
+  const userRow = findUserByEmail(normalizedEmail);
+  const response = { ok: true, message: genericMessage };
+
+  if (userRow && userRow.auth_provider === 'email') {
+    const raw = crypto.randomBytes(24).toString('hex');
+    const hash = hashVerificationToken(raw);
+    const expiresAt = new Date(Date.now() + 1000 * 60 * 60).toISOString(); // 1 hour
+    db.prepare('UPDATE users SET reset_token_hash = ?, reset_expires_at = ? WHERE id = ?').run(
+      hash,
+      expiresAt,
+      userRow.id
+    );
+    if (!IS_PROD) {
+      response.devResetToken = raw;
+    }
+  }
+  res.json(response);
+});
+
+app.post('/api/auth/reset-password', rateLimit(10, 60_000, 'reset-password'), (req, res) => {
+  const { token, newPassword } = req.body || {};
+  if (!token || typeof token !== 'string' || token.trim().length < 16) {
+    return res.status(400).json({ error: 'A valid reset token is required.' });
+  }
+  const passwordError = validatePassword(newPassword);
+  if (passwordError) {
+    return res.status(400).json({ error: passwordError });
+  }
+  const hash = hashVerificationToken(token.trim());
+  const userRow = db.prepare('SELECT * FROM users WHERE reset_token_hash = ?').get(hash);
+  if (!userRow) {
+    return res.status(400).json({ error: 'Invalid or already used reset token.' });
+  }
+  if (!userRow.reset_expires_at || new Date(userRow.reset_expires_at) < new Date()) {
+    return res.status(400).json({ error: 'This reset token has expired. Please request a new one.' });
+  }
+  db.exec('BEGIN');
+  try {
+    db.prepare(
+      'UPDATE users SET password_hash = ?, reset_token_hash = NULL, reset_expires_at = NULL WHERE id = ?'
+    ).run(hashPassword(newPassword), userRow.id);
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userRow.id);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  res.json({ ok: true });
 });
 
 app.post('/api/auth/login', rateLimit(20, 60_000), (req, res) => {
@@ -957,6 +1042,63 @@ app.post('/api/saved-resources/toggle', requireAuth, (req, res) => {
     new Date().toISOString()
   );
   res.json({ saved: true });
+});
+
+// --- ADMIN DASHBOARD (Protected) ---
+app.get('/api/admin/overview', requireAdmin, (_req, res) => {
+  const therapyIntakes = db
+    .prepare(
+      'SELECT id, name, email, concerns, preferred_specialisation as preferredSpecialisation, availability, urgency, created_at as createdAt FROM therapy_intakes ORDER BY created_at DESC LIMIT 200'
+    )
+    .all()
+    .map((t) => ({
+      ...t,
+      name: decryptField(t.name),
+      email: decryptField(t.email),
+      concerns: decryptField(t.concerns),
+    }));
+
+  const volunteerApplications = db
+    .prepare(
+      'SELECT id, role_type as roleType, name, email, college, experience, availability, motivation, created_at as createdAt FROM volunteer_applications ORDER BY created_at DESC LIMIT 200'
+    )
+    .all()
+    .map((v) => ({
+      ...v,
+      name: decryptField(v.name),
+      email: decryptField(v.email),
+    }));
+
+  const forumReports = db
+    .prepare(
+      `SELECT r.id, r.post_id as postId, r.reason, r.created_at as createdAt,
+              p.title as postTitle, p.category as postCategory
+       FROM forum_reports r
+       LEFT JOIN forum_posts p ON p.id = r.post_id
+       ORDER BY r.created_at DESC LIMIT 200`
+    )
+    .all();
+
+  const totals = {
+    users: db.prepare('SELECT COUNT(*) as c FROM users').get().c,
+    therapyIntakes: db.prepare('SELECT COUNT(*) as c FROM therapy_intakes').get().c,
+    volunteerApplications: db.prepare('SELECT COUNT(*) as c FROM volunteer_applications').get().c,
+    forumReports: db.prepare('SELECT COUNT(*) as c FROM forum_reports').get().c,
+  };
+
+  res.json({ totals, therapyIntakes, volunteerApplications, forumReports });
+});
+
+app.delete('/api/admin/reports/:id', requireAdmin, (req, res) => {
+  const result = db.prepare('DELETE FROM forum_reports WHERE id = ?').run(req.params.id);
+  if (result.changes === 0) return res.status(404).json({ error: 'Report not found.' });
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/forum/:id', requireAdmin, (req, res) => {
+  const result = db.prepare('DELETE FROM forum_posts WHERE id = ?').run(req.params.id);
+  if (result.changes === 0) return res.status(404).json({ error: 'Forum post not found.' });
+  res.json({ ok: true });
 });
 
 // --- HEALTHCHECK & DPDP ACCOUNT CONTROLS ---

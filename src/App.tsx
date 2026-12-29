@@ -13,6 +13,7 @@ import { ExercisesPage } from './pages/ExercisesPage';
 import { ResourcesPage } from './pages/ResourcesPage';
 import { ChatHistoryPage } from './pages/ChatHistoryPage';
 import { PrivacyPage } from './pages/PrivacyPage';
+import { AdminPage } from './pages/AdminPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 function AnimatedRoutes() {
@@ -28,6 +29,7 @@ function AnimatedRoutes() {
         <Route path="/resources" element={<ResourcesPage />} />
         <Route path="/chats" element={<ChatHistoryPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </div>

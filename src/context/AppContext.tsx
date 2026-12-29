@@ -4,6 +4,8 @@ export interface UserProfile {
   id: string;
   email: string;
   authProvider: string;
+  emailVerified?: boolean;
+  isAdmin?: boolean;
   name: string;
   pronouns: string;
   bio: string;

@@ -157,6 +157,15 @@ if (!userCols.has('verification_expires_at')) {
 if (!userCols.has('email_hash')) {
   db.exec('ALTER TABLE users ADD COLUMN email_hash TEXT');
 }
+if (!userCols.has('role')) {
+  db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'student'");
+}
+if (!userCols.has('reset_token_hash')) {
+  db.exec('ALTER TABLE users ADD COLUMN reset_token_hash TEXT');
+}
+if (!userCols.has('reset_expires_at')) {
+  db.exec('ALTER TABLE users ADD COLUMN reset_expires_at TEXT');
+}
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_hash ON users(email_hash)');
 
 const forumCols = new Set(db.prepare('PRAGMA table_info(forum_posts)').all().map((c) => c.name));

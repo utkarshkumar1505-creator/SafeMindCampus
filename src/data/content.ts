@@ -272,16 +272,16 @@ export const DAILY_WELLNESS_TIPS = [
 
 export const THERAPY_FAQS = [
   {
-    q: 'Is my intake form confidential?',
-    a: 'Yes. Your responses are private and never shared with your college administration, professors, or parents.',
+    q: 'Is anyone reviewing therapy intake forms right now?',
+    a: 'Not yet. SafeMind Campus does not currently have a team reviewing submissions or matching students with therapists, so we cannot promise a reply.',
   },
   {
-    q: 'How much does therapy matching cost?',
-    a: 'Matching through SafeMind Campus is completely free. We also help pair you with sliding-scale or student-subsidized counsellors across India.',
+    q: 'Where can I get free, confidential counselling right now?',
+    a: 'Call Tele-MANAS at 14416 or 1800-891-4416 (24/7, toll-free, Govt. of India) or iCALL at 9152987821 (Mon–Sat, 8 AM – 10 PM). In an immediate emergency, call 112.',
   },
   {
-    q: 'What if I am not sure what kind of therapist I need?',
-    a: 'That is completely okay. Share whatever feels most pressing in your own words, and our matching team will recommend a good fit.',
+    q: 'Is my form shared with my college or parents?',
+    a: 'No. If you choose to save an interest form, it is never shared with your college administration, professors, or parents.',
   },
 ];
 
@@ -289,21 +289,21 @@ export const VOLUNTEER_ROLES = [
   {
     id: 'Peer Listener',
     title: 'Peer Listener',
-    commitment: '4–6 hours / week • Remote',
-    summary: 'Offer warm, non-judgmental active listening to fellow students after completing our 12-hour empathy training.',
+    commitment: 'Planned role • 4–6 hours / week • Remote',
+    summary: 'Offer warm, non-judgmental active listening to fellow students once volunteer onboarding launches.',
     requirements: ['Current college student or recent graduate in India', 'Compassionate, non-judgmental communication', 'Commitment to strict confidentiality'],
   },
   {
     id: 'Crisis Support',
     title: 'Crisis Support',
-    commitment: '6–8 hours / week • Trained Shift',
-    summary: 'Assist in triaging urgent requests, sharing verified Indian helplines, and escalating to licensed supervisors.',
-    requirements: ['Psychology/Social Work background or prior helpline training', 'Calm presence under pressure', 'Completion of crisis-response certification'],
+    commitment: 'Planned role • 6–8 hours / week • Trained Shift',
+    summary: 'Help share Indian crisis helplines like Tele-MANAS (14416) and 112 once trained supervision is in place.',
+    requirements: ['Psychology/Social Work background or prior helpline training', 'Calm presence under pressure', 'Completion of crisis-response training'],
   },
   {
     id: 'Wellness Workshop',
     title: 'Wellness Workshop',
-    commitment: '2–4 hours / week • Campus / Online',
+    commitment: 'Planned role • 2–4 hours / week • Campus / Online',
     summary: 'Co-host gentle campus circles on exam stress, mindfulness, and healthy boundaries.',
     requirements: ['Comfort facilitating small student groups', 'Interest in mental health literacy', 'Collaborative spirit'],
   },

@@ -516,10 +516,10 @@ ${chosen.map((t) => `- ${t.text}`).join('\n')}
     naturalProfileNote = ' Carrying final-stage pressure on top of everything else is no small thing.';
   }
 
-  const alreadyMentionedTherapy = pastAssistantTexts.some((t) => /Therapy Matching/i.test(t));
+  const alreadyMentionedTherapy = pastAssistantTexts.some((t) => /Tele-MANAS|14416|qualified counsellor/i.test(t));
   const durationNote =
     DURATION_REGEX.test(lower) && !alreadyMentionedTherapy
-      ? `\n\nSince you mentioned this has been going on for two weeks or more, gently speaking with a counsellor through our **Therapy Matching** section could also give you steady, dedicated support.`
+      ? `\n\nSince you mentioned this has been going on for two weeks or more, speaking with a qualified counsellor—or calling **Tele-MANAS (14416)** (24/7, toll-free, Govt. of India)—could give you steady, dedicated support. In an emergency, call **112**.`
       : '';
 
   const openingFn = OPENING_TEMPLATES[pastAssistantTexts.length % OPENING_TEMPLATES.length];
@@ -559,7 +559,7 @@ Follow this exact 4-step response order on emotional disclosures:
 Domain & Cultural Fluency:
 - Understand Indian college life deeply (including casual Hinglish): end-sem/mid-sem exams, CGPA, vivas, backlogs, attendance, placement prep, procrastination, burnout, imposter syndrome, hostel homesickness, mess food, roommate friction, breakups, family expectations, money/fee stress, sleep trouble, grief, and identity.
 - Never diagnose, suggest medication, or give legal/financial advice.
-- Gently recommend Therapy Matching if struggles have lasted two weeks or more.
+- Gently suggest speaking with a qualified counsellor or calling Tele-MANAS (14416) if struggles have lasted two weeks or more (and 112 for emergencies). Do NOT promise therapy matching, moderation, or reply times through SafeMind Campus forms.
 - Format cleanly with **bold** for the key open question and short bullet lists when sharing coping ideas. Keep responses warm, human, concise (85–145 words), and never clinical or preachy.
 - Crisis safety net: if self-harm or suicide is implied, ask warmly if they are safe right now and always share: Tele-MANAS (14416 or 1800-891-4416), KIRAN (1800-599-0019), Vandrevala Foundation (9999 666 555), AASRA (+91 98204 66726), iCALL (9152987821), Emergency (112).
 ${profileContext}`;

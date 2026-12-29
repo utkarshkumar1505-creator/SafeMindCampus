@@ -66,13 +66,14 @@ async function runTests() {
   });
   assert.ok(/- \*\*/.test(turn2), 'Should offer 1-2 formatted coping tools after consent');
 
-  // 4. 2+ weeks duration -> gentle therapy recommendation
+  // 4. 2+ weeks duration -> gentle counsellor / Tele-MANAS recommendation (no false matching promise)
   const longStruggle = await generateSageReply({
     userMessage: 'I have been feeling burnt out and empty for weeks now.',
     history: [],
     profile: null,
   });
-  assert.ok(/Therapy Matching/i.test(longStruggle), 'Should gently recommend Therapy Matching for 2+ week struggles');
+  assert.ok(/Tele-MANAS|14416/i.test(longStruggle), 'Should suggest Tele-MANAS (14416) for 2+ week struggles');
+  assert.ok(!/Therapy Matching/i.test(longStruggle), 'Should not promise Therapy Matching when unstaffed');
 
   // 5. Greeting & Hinglish & gratitude
   const greet = await generateSageReply({ userMessage: 'Hey Sage', history: [], profile: { name: 'Rohan' }, mood: 'Anxious' });

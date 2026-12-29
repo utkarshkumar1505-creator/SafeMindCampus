@@ -29,7 +29,7 @@ export function CommunitySection() {
   const [newPostOpen, setNewPostOpen] = useState(false);
   const [replyTarget, setReplyTarget] = useState<ForumPost | null>(null);
   const [reportTarget, setReportTarget] = useState<ForumPost | null>(null);
-  const [reportReason, setReportReason] = useState('Needs moderator check / distressing content');
+  const [reportReason, setReportReason] = useState('Distressing or unsafe content');
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Exams');
@@ -92,7 +92,7 @@ export function CommunitySection() {
     });
     if (res.ok) {
       setReportTarget(null);
-      notify('Thank you. Our moderators have been notified anonymously.');
+      notify('Report saved. Posts are not actively moderated yet — call Tele-MANAS (14416) or 112 in an emergency.');
     }
   };
 
@@ -155,7 +155,7 @@ export function CommunitySection() {
             </span>
             <h2 id="community-heading">Anonymous Student Community</h2>
             <p>
-              Share openly and support fellow students across India. Nobody’s identity is ever shown or exposed.
+              Share openly and support fellow students across India. Nobody’s identity is ever shown or exposed. Posts and reports are not currently monitored by moderators — for urgent help, call <strong>Tele-MANAS (14416)</strong> or <strong>112</strong>.
             </p>
           </div>
 
@@ -285,7 +285,7 @@ export function CommunitySection() {
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={() => setReportTarget(post)}
-                  aria-label="Report post for safety review"
+                  aria-label="Report post"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   <Flag size={14} />
@@ -390,8 +390,8 @@ export function CommunitySection() {
       <Modal
         open={Boolean(reportTarget)}
         onClose={() => setReportTarget(null)}
-        title="Report post for safety review"
-        subtitle="Reports are completely anonymous and help keep the community safe."
+        title="Report post"
+        subtitle="Reports are saved anonymously, though nobody is actively moderating the forum yet. If someone may be in danger, call Tele-MANAS (14416) or 112."
       >
         <form onSubmit={handleReportSubmit}>
           <div className="field">
@@ -402,7 +402,7 @@ export function CommunitySection() {
               value={reportReason}
               onChange={(e) => setReportReason(e.target.value)}
             >
-              <option>Needs moderator check / distressing content</option>
+              <option>Distressing or unsafe content</option>
               <option>Harassment or unkind reply</option>
               <option>Spam or off-topic promotion</option>
               <option>Personal contact details accidentally shared</option>

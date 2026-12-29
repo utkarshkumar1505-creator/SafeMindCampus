@@ -127,7 +127,7 @@ export function HomePage() {
                 maxWidth: 590,
               }}
             >
-              A warm, private space for college students across India. Talk with Sage anytime, connect with licensed counsellors, or lean on an anonymous student community.
+              A warm, private space for college students across India. Talk with Sage anytime, explore Indian crisis & self-help resources, or read an anonymous student community.
             </p>
 
             {/* Trust chips */}
@@ -254,12 +254,12 @@ export function HomePage() {
               >
                 <CalendarHeart size={24} />
               </div>
-              <h3 style={{ fontSize: '1.3rem', marginBottom: 8 }}>Therapy Matching</h3>
+              <h3 style={{ fontSize: '1.3rem', marginBottom: 8 }}>Therapy Resources</h3>
               <p style={{ color: 'var(--text-secondary)', marginBottom: 16 }}>
-                Complete a confidential intake and get paired with a licensed Indian therapist who fits your needs and budget.
+                Find free Indian support like Tele-MANAS (14416) or 112 for emergencies. Matching submissions are not yet reviewed.
               </p>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => scrollTo('therapy')}>
-                Explore matching
+                View options
               </button>
             </RevealCard>
 

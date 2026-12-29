@@ -52,7 +52,7 @@ export function VolunteerSection() {
         setCollege('');
         setExperience('');
         setMotivation('');
-        notify('Volunteer application received! Thank you for caring.');
+        notify('Volunteer interest saved. Nobody is currently reviewing applications or sending replies.');
       }
     } catch {
       setError('Network error. Please try again.');
@@ -70,7 +70,7 @@ export function VolunteerSection() {
             Student-Led Care
           </span>
           <h2 id="volunteer-heading">Volunteer with SafeMind Campus</h2>
-          <p>Help build a kinder campus culture across India. Training and supervision provided for every role.</p>
+          <p>Register interest in future student-led care roles across India. Applications are not currently being reviewed, and no reply timeline is promised.</p>
         </div>
 
         <div className="grid-3">
@@ -131,8 +131,8 @@ export function VolunteerSection() {
       <Modal
         open={applyOpen}
         onClose={() => setApplyOpen(false)}
-        title="Volunteer Application"
-        subtitle="We review applications every week and invite shortlisted students for a warm intro chat."
+        title="Volunteer Interest Form"
+        subtitle="Nobody is currently reviewing applications, so we cannot promise a reply or start date. If you need support yourself, call Tele-MANAS (14416) or 112."
       >
         {error && (
           <div role="alert" style={{ padding: 10, borderRadius: 10, background: 'var(--accent-urgent-soft)', color: 'var(--accent-urgent)', marginBottom: 14 }}>

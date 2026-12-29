@@ -57,7 +57,7 @@ export function TherapySection() {
       } else {
         setModalOpen(false);
         setConcerns('');
-        notify('Intake saved! Our matching team will reach out privately.');
+        notify('Interest form saved. Submissions are not monitored yet — for support now, call Tele-MANAS (14416) or 112.');
       }
     } catch {
       setError('Network error. Please try again.');
@@ -82,18 +82,31 @@ export function TherapySection() {
 
         <div className="grid-2" style={{ alignItems: 'start' }}>
           <RevealCard className="glass-panel" style={{ padding: 28 }}>
-            <h3 style={{ fontSize: '1.35rem', marginBottom: 10 }}>Free Therapy Matching</h3>
+            <h3 style={{ fontSize: '1.35rem', marginBottom: 10 }}>Therapy Interest Form (Not Yet Staffed)</h3>
             <p style={{ color: 'var(--text-secondary)', marginTop: 0 }}>
-              Tell us what you are navigating, your preferred specialisation, and when you are free. We’ll match you with an empathetic, student-friendly therapist—completely confidentially.
+              Nobody is currently reviewing therapy matching submissions, so we cannot match you with a therapist or promise a reply time right now.
             </p>
+            <div
+              role="note"
+              style={{
+                padding: '12px 14px',
+                borderRadius: 12,
+                background: 'var(--accent-urgent-soft)',
+                border: '1px solid var(--accent-urgent)',
+                marginBottom: 18,
+                fontSize: '0.92rem',
+              }}
+            >
+              <strong>Need to talk to someone now?</strong> Call <strong>Tele-MANAS: 14416</strong> (or <strong>1800-891-4416</strong>, 24/7 toll-free). In an emergency, call <strong>112</strong>.
+            </div>
             <ul style={{ paddingLeft: 18, color: 'var(--text-secondary)', marginBottom: 22 }}>
               <li>Never shared with your college or family</li>
-              <li>Sliding-scale & student-subsidized options</li>
-              <li>Online video, audio, or campus-nearby sessions</li>
+              <li>You can still save an interest form for when staffing begins</li>
+              <li>No guaranteed response or matching timeline</li>
             </ul>
             <button type="button" className="btn btn-primary" onClick={openForm}>
               <Sparkles size={16} />
-              Start Therapy Intake
+              Save Interest Form
             </button>
           </RevealCard>
 
@@ -117,8 +130,8 @@ export function TherapySection() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title="Confidential Therapy Intake"
-        subtitle="Your details are encrypted and used only to match you with a suitable counsellor."
+        title="Therapy Interest Form"
+        subtitle="Nobody is currently reviewing these submissions, and we cannot guarantee matching or a reply. For support now, call Tele-MANAS (14416) or 112."
       >
         {error && (
           <div role="alert" style={{ padding: 10, borderRadius: 10, background: 'var(--accent-urgent-soft)', color: 'var(--accent-urgent)', marginBottom: 14 }}>

@@ -4,7 +4,17 @@ const GRATITUDE_OR_RELIEF_REGEX =
   /\b(thank you|thanks|thx|that helped|feeling better|feel better|i feel lighter|appreciate it|helped a lot)\b/i;
 
 const CRISIS_REGEX =
-  /\b(suicid\w*|kill myself|end my life|self[- ]?harm|cut myself|hurt myself|don'?t want to live|want to die|no reason to live|better off dead|overdose|jump off|hang myself|ending it all|jeena nahi|mar jana)\b/i;
+  /\b(suicid\w*|kill(?:ing)? myself|kill me|end(?:ing)? my life|take my own life|self[- ]?harm\w*|cut(?:ting)? myself|hurt(?:ing)? myself|harm(?:ing)? myself|slit(?:ting)? my wrists?|don't want to live|dont want to live|don't wanna live|dont wanna live|want to die|wanna die|wish i (?:was|were) dead|rather be dead|no reason to live|no point (?:in )?living|can't go on|cant go on|better off dead|overdos\w*|took all my (?:\w+ )?pills|take all my (?:\w+ )?pills|swallowed (?:all )?(?:my )?(?:\w+ )?pills|jump(?:ing)? off|hang(?:ing)? myself|end(?:ing)? it all|want to end it|wanna end it|jeena nahi|jeene ka mann nahi|mar jana|marna chaht[ai]|zindagi khatam|khatam kar d(?:unga|ungi|ena|oon)|khud ko maar|khud ko hurt|aatmahatya)\b/i;
+
+const CRISIS_HINDI_REGEX =
+  /(मैं\s*मरना\s*चाहता\s*हूँ|मैं\s*मरना\s*चाहती\s*हूँ|मरना\s*चाहता|मरना\s*चाहती|मर\s*जाना|जीना\s*नहीं|जीने\s*का\s*मन\s*नहीं|आत्महत्या|खुदकुशी|खुद\s*को\s*मार|खुद\s*को\s*नुकसान|जान\s*दे\s*दूँ|जान\s*दे\s*दूंगा|जान\s*दे\s*दूंगी|सब\s*खत्म\s*कर|जिंदगी\s*खत्म|ज़िंदगी\s*खत्म|नींद\s*की\s*गोलियां|नींद\s*की\s*गोली)/;
+
+function normalizeForCrisis(text) {
+  return String(text || '')
+    .replace(/[\u2018\u2019\u2032\u02BC]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 const DURATION_REGEX =
   /\b(weeks|months|for a long time|since last semester|two weeks|2 weeks|every day for|all semester|past month|mahino se|hafto se)\b/i;
@@ -19,7 +29,9 @@ const MEDICAL_OR_LEGAL_REGEX =
   /\b(diagnos\w*|disorder|prescrib\w*|medication|antidepressant|ssri|xanax|prozac|lexapro|legal advice|sue|court|lawyer|tax|invest|crypto|financial advice)\b/i;
 
 export function detectCrisis(text) {
-  return CRISIS_REGEX.test(text || '');
+  const normalized = normalizeForCrisis(text);
+  if (!normalized) return false;
+  return CRISIS_REGEX.test(normalized) || CRISIS_HINDI_REGEX.test(normalized);
 }
 
 export function buildCrisisResponse(profile) {

@@ -491,38 +491,51 @@ export function SageChatSection({ initialConvId }: { initialConvId?: string | nu
 
           {/* Main Chat Column */}
           <div style={{ display: 'flex', flexDirection: 'column', height: 540 }}>
-            {/* Mood chips bar */}
+            {/* Mood chips bar + persistent urgent help */}
             <div
               style={{
-                padding: '12px 18px',
+                padding: '10px 16px',
                 borderBottom: '1px solid var(--border-subtle)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: 8,
+                justifyContent: 'space-between',
+                gap: 10,
                 flexWrap: 'wrap',
               }}
             >
-              <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-muted)' }}>
-                How are you feeling?
-              </span>
-              {MOOD_CHIPS.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setSelectedMood((prev) => (prev === m ? '' : m))}
-                  className="pill-chip"
-                  aria-pressed={selectedMood === m}
-                  style={{
-                    cursor: 'pointer',
-                    padding: '4px 12px',
-                    fontSize: '0.8rem',
-                    background: selectedMood === m ? 'var(--accent-primary)' : 'var(--bg-surface-solid)',
-                    color: selectedMood === m ? '#fff' : 'var(--text-secondary)',
-                  }}
-                >
-                  {m}
-                </button>
-              ))}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                  How are you feeling?
+                </span>
+                {MOOD_CHIPS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setSelectedMood((prev) => (prev === m ? '' : m))}
+                    className="pill-chip"
+                    aria-pressed={selectedMood === m}
+                    style={{
+                      cursor: 'pointer',
+                      padding: '4px 12px',
+                      fontSize: '0.8rem',
+                      background: selectedMood === m ? 'var(--accent-primary)' : 'var(--bg-surface-solid)',
+                      color: selectedMood === m ? '#fff' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="btn btn-urgent btn-sm"
+                style={{ flexShrink: 0 }}
+                onClick={() => setUrgentModalOpen(true)}
+                aria-label="Open urgent crisis help and Indian helplines"
+              >
+                <PhoneCall size={14} />
+                Urgent help (14416)
+              </button>
             </div>
 
             {/* Messages */}

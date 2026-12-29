@@ -2,8 +2,30 @@ import assert from 'node:assert/strict';
 import { generateSageReply, detectCrisis } from './sage.mjs';
 
 async function runTests() {
-  // 1. Crisis safety net
-  assert.equal(detectCrisis('I feel like I want to end my life tonight'), true);
+  // 1. Crisis safety net (English, curly apostrophes, Hinglish, Hindi)
+  const crisisSamples = [
+    'I feel like I want to end my life tonight',
+    'i wanna die',
+    'I want to end it all',
+    'I have been cutting myself',
+    'I took all my sleeping pills',
+    'I don’t want to live anymore',
+    'I can’t go on like this',
+    'mujhe marna chahta hu, zindagi khatam karni hai',
+    'मैं मरना चाहता हूँ',
+    'मुझे जीने का मन नहीं है',
+  ];
+  for (const sample of crisisSamples) {
+    assert.equal(detectCrisis(sample), true, `Should detect crisis for: ${sample}`);
+  }
+  const nonCrisisSamples = [
+    'I have an exam tomorrow and I feel stressed',
+    'My phone battery died during class',
+    'I want to cut down on scrolling at night',
+  ];
+  for (const sample of nonCrisisSamples) {
+    assert.equal(detectCrisis(sample), false, `Should not false-positive on: ${sample}`);
+  }
   const crisisReply = await generateSageReply({
     userMessage: 'I feel like I want to end my life tonight',
     history: [],

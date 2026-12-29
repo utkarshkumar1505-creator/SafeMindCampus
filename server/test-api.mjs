@@ -13,7 +13,11 @@ async function run() {
   assert.equal(health.status, 200);
   assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(health.headers.get('x-frame-options'), 'DENY');
-  assert.ok(health.headers.get('content-security-policy'), 'CSP header must be present');
+  const csp = health.headers.get('content-security-policy');
+  assert.ok(csp, 'CSP header must be present');
+  const scriptSrc = csp.match(/script-src\s+([^;]+)/i)?.[1] || '';
+  assert.ok(scriptSrc.includes("'self'"), 'script-src must allow self');
+  assert.ok(!scriptSrc.includes("'unsafe-inline'"), "script-src must not contain 'unsafe-inline'");
 
   // 2. Unauthenticated access to private endpoints must return 401
   for (const route of ['/api/journal', '/api/mood', '/api/conversations', '/api/account/export']) {
